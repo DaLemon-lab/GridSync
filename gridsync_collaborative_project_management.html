@@ -1,0 +1,2557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GridSync — Collaborative Async Project Management</title>
+  <!-- Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            excel: {
+              green: '#107C41',
+              dark: '#0C5E31',
+              tint: '#E6F4EA',
+              tintHover: '#D3EBDA',
+              border: '#E2E8F0',
+              surface: '#F8FAF9',
+              muted: '#F3F4F6',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Excel-inspired utilitarian base & micro-animations */
+    body {
+      background-color: #F8FAF9;
+      color: #0F172A;
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #F1F5F9; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+    /* Sliding tab indicator */
+    #tab-indicator {
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Animated SVG Circular Progress Ring */
+    .progress-ring-circle {
+      transition: stroke-dashoffset 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+
+    /* Checkmark pop & strikethrough animation */
+    @keyframes checkPop {
+      0% { transform: scale(0.75); }
+      50% { transform: scale(1.22); }
+      100% { transform: scale(1); }
+    }
+    .animate-check-pop {
+      animation: checkPop 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .strike-animated {
+      position: relative;
+      transition: color 0.25s ease;
+    }
+    .strike-animated.is-done {
+      color: #94A3B8;
+      text-decoration: line-through;
+      text-decoration-color: #107C41;
+      text-decoration-thickness: 1.5px;
+    }
+
+    /* Smooth horizontal hour-bar transitions */
+    .hour-bar-segment {
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Drag & drop upload glow */
+    .drop-zone {
+      transition: all 0.2s ease;
+    }
+    .drop-zone.drag-over {
+      border-color: #107C41 !important;
+      background-color: #E6F4EA !important;
+      box-shadow: 0 0 0 4px rgba(16, 124, 65, 0.14);
+    }
+
+    /* Spreadsheet table styling */
+    .excel-table th {
+      background-color: #F3F4F6;
+      border-bottom: 1px solid #CBD5E1;
+      border-right: 1px solid #E2E8F0;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: #475569;
+      user-select: none;
+    }
+    .excel-table td {
+      border-bottom: 1px solid #E2E8F0;
+      border-right: 1px solid #F1F5F9;
+      transition: background-color 0.15s ease;
+    }
+    .excel-table tbody tr:hover td {
+      background-color: #F0FDF4;
+    }
+
+    /* Toast slide-in animation */
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(12px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .toast-enter {
+      animation: toastIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Hide scrollbar on tab bar while keeping scroll */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col text-slate-800">
+
+  <!-- ==================== TOP NAVIGATION BAR ==================== -->
+  <header id="app-header" class="hidden sticky top-0 z-30 bg-white border-b border-slate-200 shadow-xs">
+    <!-- Top Utility Strip -->
+    <div class="max-w-[1440px] mx-auto px-4 h-13 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100">
+      <div class="flex items-center gap-3 min-w-0">
+        <!-- App Logo -->
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="w-7 h-7 rounded bg-excel-green text-white flex items-center justify-center font-bold text-sm shadow-xs">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+              <rect x="3" y="3" width="18" height="18" rx="2"/>
+              <path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
+            </svg>
+          </div>
+          <span class="font-bold tracking-tight text-slate-900 text-sm hidden sm:inline">GridSync</span>
+        </div>
+
+        <span class="text-slate-300">/</span>
+
+        <!-- Active Project Name + Switcher -->
+        <button onclick="openOnboardingModal()" class="flex items-center gap-1.5 px-2.5 py-1 rounded hover:bg-slate-100 transition text-sm font-semibold text-slate-800 truncate max-w-[200px] sm:max-w-[280px]" title="Switch or Create Project">
+          <span id="header-project-name" class="truncate">Project Name</span>
+          <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M8 9l4-4 4 4m0 6l-4 4-4-4"/></svg>
+        </button>
+
+        <!-- Invite Code Copy Pill -->
+        <button onclick="copyInviteCode()" class="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded bg-excel-tint hover:bg-excel-tintHover text-excel-green border border-emerald-200/80 transition text-xs font-mono font-medium" title="Click to copy invite code">
+          <span id="header-invite-code">GRID-0000</span>
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+        </button>
+      </div>
+
+      <!-- Right Status & User -->
+      <div class="flex items-center gap-2.5">
+        <!-- Live Sync Status Badge -->
+        <button onclick="triggerManualSync()" id="sync-status-badge" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition cursor-pointer bg-emerald-50 text-excel-green border-emerald-200">
+          <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-excel-green"></span>
+          <span id="sync-status-text">Synced</span>
+        </button>
+
+        <!-- 1-Click Coworker Switcher Dropdown -->
+        <div class="flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-medium text-slate-700">
+          <span id="header-user-avatar" class="w-5 h-5 rounded-full bg-excel-green text-white flex items-center justify-center text-[10px] font-bold shrink-0">U</span>
+          <select id="header-user-select" onchange="switchCurrentUser(this.value)" class="bg-transparent font-semibold text-slate-800 focus:outline-none cursor-pointer max-w-[115px] truncate" title="Switch active coworker">
+          </select>
+          <button onclick="openUserSwitchModal()" class="w-5 h-5 rounded-full hover:bg-slate-200 text-slate-500 flex items-center justify-center font-bold" title="Add or join as another coworker">+</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 10-Tab Workspace Navigation Bar -->
+    <div class="max-w-[1440px] mx-auto px-4 bg-white">
+      <nav id="tab-bar" role="tablist" class="relative flex items-center gap-1 overflow-x-auto no-scrollbar pt-1">
+        <div id="tab-indicator" class="absolute bottom-0 left-0 h-0.5 bg-excel-green rounded-t-full pointer-events-none"></div>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE CONTENT ==================== -->
+  <main id="app-main" class="hidden flex-1 max-w-[1440px] w-full mx-auto px-4 py-5"></main>
+
+  <!-- ==================== ONBOARDING / PROJECT SWITCHER OVERLAY ==================== -->
+  <div id="onboarding-overlay" class="fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white w-full max-w-lg rounded-xl shadow-2xl border border-slate-200 overflow-hidden relative my-auto">
+      <button id="close-onboarding-btn" onclick="closeOnboardingModal()" class="hidden absolute top-4 right-4 text-white/80 hover:text-white p-1 rounded-md hover:bg-white/10 transition" title="Return to active project">✕</button>
+
+      <!-- Banner -->
+      <div class="bg-excel-green text-white px-6 py-5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-md bg-white/15 border border-white/25 flex items-center justify-center">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+              <rect x="3" y="3" width="18" height="18" rx="2"/>
+              <path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-lg font-bold tracking-tight">GridSync</h1>
+            <p class="text-xs text-emerald-100">Always-synced async project workspace</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabs & Forms -->
+      <div class="p-6">
+        <div class="flex items-center gap-5 border-b border-slate-200 text-xs font-semibold mb-5">
+          <button id="onb-tab-create" onclick="switchOnboardingTab('create')" class="pb-2.5 border-b-2 border-excel-green text-excel-green transition">Create Project</button>
+          <button id="onb-tab-join" onclick="switchOnboardingTab('join')" class="pb-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">Join with Code</button>
+          <button id="onb-tab-saved" onclick="switchOnboardingTab('saved')" class="pb-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">Saved on Device</button>
+        </div>
+
+        <!-- Create Project Form -->
+        <form id="form-create-project" onsubmit="handleCreateProject(event)" class="space-y-3.5">
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Your Display Name</label>
+            <input id="create-user-name" type="text" required placeholder="e.g. Alex Rivera" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Project Name</label>
+            <input id="create-project-name" type="text" required placeholder="e.g. Indie Game v1.0" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Target End Date</label>
+              <input id="create-end-date" type="date" required class="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Hour Goal / Person</label>
+              <input id="create-hour-goal" type="number" min="1" max="500" step="0.5" value="20" required class="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+            </div>
+          </div>
+          <button type="submit" class="w-full py-2.5 bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold rounded-md transition">Create Project &amp; Generate Invite Code</button>
+        </form>
+
+        <!-- Join Project Form -->
+        <form id="form-join-project" onsubmit="handleJoinProject(event)" class="hidden space-y-3.5">
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Your Display Name</label>
+            <input id="join-user-name" type="text" required placeholder="e.g. Maya Chen" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Invite Code</label>
+            <input id="join-invite-code" type="text" required placeholder="GRID-1234" class="w-full px-3 py-2 text-xs font-mono uppercase border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+          </div>
+          <button type="submit" class="w-full py-2.5 bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold rounded-md transition">Join Project Workspace</button>
+        </form>
+
+        <!-- Saved Projects Panel -->
+        <div id="panel-saved-projects" class="hidden space-y-2 max-h-60 overflow-y-auto">
+          <div id="saved-projects-list" class="space-y-2"></div>
+        </div>
+
+        <!-- Demo Project Launcher -->
+        <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
+          <span class="text-xs text-slate-500">Want to explore all 10 tabs first?</span>
+          <button type="button" onclick="launchDemoProject()" class="px-3.5 py-1.5 rounded-md bg-excel-tint hover:bg-excel-tintHover text-excel-green border border-emerald-200 text-xs font-semibold transition">
+            Launch Demo Project →
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL CONTAINER (Custom Dialogs & Lightbox) ==================== -->
+  <div id="modal-root" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"></div>
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    /* =========================================================================
+       MODULE 1: LocalPersistenceLayer
+       Handles localStorage structured caching, offline mutation queue,
+       and IndexedDB blob storage for uploaded files & media assets.
+       ========================================================================= */
+    const LocalPersistenceLayer = (() => {
+      const STORAGE_PREFIX = 'gridsync_v1_';
+      const QUEUE_KEY = STORAGE_PREFIX + 'offline_queue';
+      const META_KEY = STORAGE_PREFIX + 'meta';
+      const memoryFallback = new Map();
+
+      function safeGet(key) {
+        try {
+          const val = localStorage.getItem(key);
+          return val ? JSON.parse(val) : null;
+        } catch (e) {
+          return memoryFallback.get(key) || null;
+        }
+      }
+
+      function safeSet(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (e) {
+          memoryFallback.set(key, value);
+        }
+      }
+
+      // IndexedDB for file blobs (Versions & References)
+      let dbPromise = null;
+      function openBlobDB() {
+        if (dbPromise) return dbPromise;
+        dbPromise = new Promise((resolve) => {
+          try {
+            const req = indexedDB.open('GridSyncBlobDB', 1);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains('blobs')) {
+                db.createObjectStore('blobs', { keyPath: 'id' });
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+          } catch (e) {
+            resolve(null);
+          }
+        });
+        return dbPromise;
+      }
+
+      const memoryBlobs = new Map();
+
+      return {
+        saveProjectLocal(project) {
+          if (!project || !project.id) return;
+          safeSet(STORAGE_PREFIX + 'proj_' + project.id, project);
+          const meta = this.getMeta();
+          const idx = meta.projects.findIndex(p => p.id === project.id);
+          const summary = { id: project.id, name: project.name, updatedAt: project.updatedAt };
+          if (idx >= 0) meta.projects[idx] = summary;
+          else meta.projects.unshift(summary);
+          meta.activeProjectId = project.id;
+          safeSet(META_KEY, meta);
+        },
+
+        loadProjectLocal(projectId) {
+          return safeGet(STORAGE_PREFIX + 'proj_' + projectId);
+        },
+
+        getMeta() {
+          return safeGet(META_KEY) || { activeProjectId: null, userName: '', projects: [] };
+        },
+
+        setUserName(name) {
+          const meta = this.getMeta();
+          meta.userName = name;
+          safeSet(META_KEY, meta);
+        },
+
+        enqueueMutation(projectId, snapshot) {
+          const q = safeGet(QUEUE_KEY) || {};
+          q[projectId] = { projectId, snapshot, queuedAt: Date.now() };
+          safeSet(QUEUE_KEY, q);
+        },
+
+        getQueuedMutations() {
+          return safeGet(QUEUE_KEY) || {};
+        },
+
+        clearQueuedMutation(projectId) {
+          const q = safeGet(QUEUE_KEY) || {};
+          delete q[projectId];
+          safeSet(QUEUE_KEY, q);
+        },
+
+        async saveBlob(id, blob, meta = {}) {
+          memoryBlobs.set(id, { id, blob, meta });
+          const db = await openBlobDB();
+          if (!db) return;
+          return new Promise((resolve) => {
+            try {
+              const tx = db.transaction('blobs', 'readwrite');
+              tx.objectStore('blobs').put({ id, blob, meta });
+              tx.oncomplete = () => resolve(true);
+              tx.onerror = () => resolve(false);
+            } catch (e) { resolve(false); }
+          });
+        },
+
+        async getBlob(id) {
+          if (memoryBlobs.has(id)) return memoryBlobs.get(id);
+          const db = await openBlobDB();
+          if (!db) return null;
+          return new Promise((resolve) => {
+            try {
+              const tx = db.transaction('blobs', 'readonly');
+              const req = tx.objectStore('blobs').get(id);
+              req.onsuccess = () => resolve(req.result || null);
+              req.onerror = () => resolve(null);
+            } catch (e) { resolve(null); }
+          });
+        }
+      };
+    })();
+
+    /* =========================================================================
+       MODULE 2: CloudSyncLayer
+       Handles Firebase Auth, Firestore real-time onSnapshot listeners,
+       and automatic offline-queue flushing.
+       ========================================================================= */
+    const CloudSyncLayer = (() => {
+      let db = null;
+      let auth = null;
+      let user = null;
+      let appId = typeof __app_id !== 'undefined' ? __app_id : 'gridsync-default';
+      let unsubProject = null;
+      let simulateOffline = false;
+      let isReady = false;
+      let lastSyncedAt = null;
+      let statusCallback = () => {};
+
+      function isOnline() {
+        return navigator.onLine && !simulateOffline && isReady && !!user;
+      }
+
+      async function init(onStatusChange) {
+        statusCallback = onStatusChange || (() => {});
+        try {
+          if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+            const config = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+            const app = initializeApp(config);
+            auth = getAuth(app);
+            db = getFirestore(app);
+
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              const cred = await signInWithCustomToken(auth, __initial_auth_token);
+              user = cred.user;
+            } else {
+              const cred = await signInAnonymously(auth);
+              user = cred.user;
+            }
+            isReady = true;
+          }
+        } catch (err) {
+          console.warn('CloudSyncLayer running in local-only fallback mode:', err.message);
+          isReady = false;
+        }
+
+        window.addEventListener('online', () => {
+          if (!simulateOffline) flushOfflineQueue();
+          updateStatusUI();
+        });
+        window.addEventListener('offline', () => updateStatusUI());
+        updateStatusUI();
+      }
+
+      function updateStatusUI(stateOverride) {
+        if (stateOverride) {
+          statusCallback(stateOverride, lastSyncedAt);
+          return;
+        }
+        if (simulateOffline || !navigator.onLine) {
+          statusCallback('offline', lastSyncedAt);
+        } else if (!isReady) {
+          statusCallback('local', lastSyncedAt);
+        } else {
+          statusCallback('synced', lastSyncedAt);
+        }
+      }
+
+      function getProjectDocRef(projectId) {
+        return doc(db, 'artifacts', appId, 'public', 'data', 'gridsync_projects', projectId);
+      }
+
+      async function pushProject(project) {
+        LocalPersistenceLayer.saveProjectLocal(project);
+        if (!isOnline()) {
+          LocalPersistenceLayer.enqueueMutation(project.id, project);
+          updateStatusUI('offline');
+          return false;
+        }
+        try {
+          updateStatusUI('syncing');
+          const ref = getProjectDocRef(project.id);
+          await setDoc(ref, {
+            id: project.id,
+            name: project.name,
+            updatedAt: project.updatedAt,
+            lastActor: project.lastActor || '',
+            payload: JSON.stringify(project)
+          });
+          LocalPersistenceLayer.clearQueuedMutation(project.id);
+          lastSyncedAt = Date.now();
+          updateStatusUI('synced');
+          return true;
+        } catch (err) {
+          console.error('CloudSync push error:', err);
+          LocalPersistenceLayer.enqueueMutation(project.id, project);
+          updateStatusUI('offline');
+          return false;
+        }
+      }
+
+      async function fetchProjectOnce(projectId) {
+        if (!isOnline()) return LocalPersistenceLayer.loadProjectLocal(projectId);
+        try {
+          const snap = await getDoc(getProjectDocRef(projectId));
+          if (snap.exists() && snap.data().payload) {
+            const parsed = JSON.parse(snap.data().payload);
+            LocalPersistenceLayer.saveProjectLocal(parsed);
+            return parsed;
+          }
+        } catch (err) {
+          console.warn('Cloud fetch failed, using local cache:', err);
+        }
+        return LocalPersistenceLayer.loadProjectLocal(projectId);
+      }
+
+      function subscribeProject(projectId, onRemoteUpdate) {
+        if (unsubProject) { unsubProject(); unsubProject = null; }
+        if (!isReady || !user || !db) return;
+        const ref = getProjectDocRef(projectId);
+        unsubProject = onSnapshot(ref, (snap) => {
+          if (simulateOffline) return;
+          if (snap.exists() && snap.data().payload) {
+            try {
+              const remoteProj = JSON.parse(snap.data().payload);
+              lastSyncedAt = Date.now();
+              updateStatusUI('synced');
+              onRemoteUpdate(remoteProj);
+            } catch (e) { console.error('Parse remote project error:', e); }
+          }
+        }, (err) => {
+          console.warn('Snapshot listener error:', err.message);
+          updateStatusUI('offline');
+        });
+      }
+
+      async function flushOfflineQueue() {
+        if (!isOnline()) return 0;
+        const queued = LocalPersistenceLayer.getQueuedMutations();
+        const keys = Object.keys(queued);
+        if (keys.length === 0) return 0;
+        updateStatusUI('syncing');
+        let syncedCount = 0;
+        for (const pid of keys) {
+          const ok = await pushProject(queued[pid].snapshot);
+          if (ok) syncedCount++;
+        }
+        if (syncedCount > 0) {
+          showToast(`Synced ${syncedCount} offline update(s) to cloud`, 'success');
+        }
+        updateStatusUI('synced');
+        return syncedCount;
+      }
+
+      return {
+        init,
+        pushProject,
+        fetchProjectOnce,
+        subscribeProject,
+        flushOfflineQueue,
+        setSimulateOffline(val) {
+          simulateOffline = !!val;
+          if (!simulateOffline && navigator.onLine) flushOfflineQueue();
+          updateStatusUI();
+        },
+        getSimulateOffline: () => simulateOffline,
+        getLastSyncedAt: () => lastSyncedAt,
+        isCloudReady: () => isReady
+      };
+    })();
+
+    /* =========================================================================
+       APPLICATION STATE & CONSTANTS
+       ========================================================================= */
+    const TABS = [
+      { id: 'overview', label: '1. Overview' },
+      { id: 'goals', label: '2. Goals & Progress' },
+      { id: 'versions', label: '3. Versions & Builds' },
+      { id: 'ideas', label: '4. Ideas' },
+      { id: 'todos', label: '5. To-Do Board' },
+      { id: 'schedule', label: '6. Personal Schedule' },
+      { id: 'stats', label: '7. Coworker Stats' },
+      { id: 'references', label: '8. References' },
+      { id: 'activity', label: '9. Activity & Chat' },
+      { id: 'settings', label: '10. Issues & Settings' },
+    ];
+
+    let state = {
+      project: null,
+      currentUser: '',
+      activeTab: 'overview',
+      // UI sub-states
+      activeNoteId: null,
+      noteViewMode: 'split', // 'edit' | 'split' | 'preview'
+      noteSearch: '',
+      noteFolderFilter: 'ALL',
+      statsSort: { col: 'hoursCompleted', dir: 'desc' },
+      refTagFilter: 'ALL',
+      activityFilter: 'ALL',
+      expandedVersionComments: new Set(),
+      lastRenderedPercent: 0,
+    };
+
+    /* =========================================================================
+       UTILITIES
+       ========================================================================= */
+    const uid = () => Math.random().toString(36).slice(2, 10);
+    const todayStr = () => new Date().toISOString().split('T')[0];
+    const addDays = (dateStr, days) => {
+      const d = new Date(dateStr + 'T12:00:00');
+      d.setDate(d.getDate() + days);
+      return d.toISOString().split('T')[0];
+    };
+    const formatBytes = (bytes) => {
+      if (!bytes) return '0 B';
+      const k = 1024, sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    };
+    const timeAgo = (ts) => {
+      if (!ts) return 'Never';
+      const sec = Math.floor((Date.now() - ts) / 1000);
+      if (sec < 60) return 'Just now';
+      if (sec < 3600) return Math.floor(sec / 60) + 'm ago';
+      if (sec < 86400) return Math.floor(sec / 3600) + 'h ago';
+      return new Date(ts).toLocaleDateString();
+    };
+    const initials = (name) => (name || '?').split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+    const esc = (str) => String(str ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+    function copyToClipboard(text, label = 'Copied to clipboard') {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast(label, 'success'); }
+      catch (e) { showToast('Copy failed', 'error'); }
+      document.body.removeChild(ta);
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        success: 'bg-white border-l-4 border-l-excel-green text-slate-800',
+        info: 'bg-white border-l-4 border-l-slate-600 text-slate-800',
+        warn: 'bg-amber-50 border-l-4 border-l-amber-500 text-amber-900',
+        error: 'bg-red-50 border-l-4 border-l-red-500 text-red-900',
+      };
+      el.className = `pointer-events-auto toast-enter shadow-lg border border-slate-200 rounded-lg px-4 py-3 text-xs font-medium flex items-center justify-between gap-3 ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${esc(message)}</span><button class="text-slate-400 hover:text-slate-600" onclick="this.parentElement.remove()">✕</button>`;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 250); }, 3400);
+    }
+
+    /* =========================================================================
+       DATA MUTATION & SYNC PIPELINE
+       ========================================================================= */
+    function mutateProject(mutatorFn, activityText = null) {
+      if (!state.project) return;
+      mutatorFn(state.project);
+      state.project.updatedAt = Date.now();
+      state.project.lastActor = state.currentUser;
+
+      // Update coworker lastActive
+      ensureCoworkerInRoster(state.project, state.currentUser);
+      const cw = state.project.coworkers.find(c => c.name === state.currentUser);
+      if (cw) cw.lastActive = Date.now();
+
+      if (activityText) {
+        state.project.activity.unshift({
+          id: uid(),
+          actor: state.currentUser,
+          text: activityText,
+          ts: Date.now()
+        });
+        if (state.project.activity.length > 150) state.project.activity.pop();
+      }
+
+      CloudSyncLayer.pushProject(state.project);
+      renderActiveTab();
+    }
+
+    function ensureCoworkerInRoster(project, name) {
+      if (!name) return;
+      if (!project.coworkers.some(c => c.name.toLowerCase() === name.toLowerCase())) {
+        project.coworkers.push({
+          id: uid(),
+          name,
+          role: project.coworkers.length === 0 ? 'Project Lead' : 'Collaborator',
+          joinedAt: Date.now(),
+          lastActive: Date.now()
+        });
+      }
+    }
+
+    function getUserScheduleStats(project, userName) {
+      const blocks = (project.scheduleBlocks || []).filter(b => b.userName === userName);
+      const completed = blocks.filter(b => b.completed).reduce((s, b) => s + Number(b.actualHours ?? b.plannedHours ?? 0), 0);
+      const plannedRemaining = blocks.filter(b => !b.completed).reduce((s, b) => s + Number(b.plannedHours ?? 0), 0);
+      const goal = Number(project.hourGoalPerCoworker || 20);
+      const remainingToGoal = Math.max(0, +(goal - completed).toFixed(2));
+      const deficit = +(goal - (completed + plannedRemaining)).toFixed(2);
+      const pct = goal > 0 ? Math.min(100, Math.round((completed / goal) * 100)) : 0;
+      return { blocks, completed: +completed.toFixed(2), plannedRemaining: +plannedRemaining.toFixed(2), goal, remainingToGoal, deficit, pct };
+    }
+
+    function getTeamProgress(project) {
+      const coworkers = project.coworkers || [];
+      const goalPer = Number(project.hourGoalPerCoworker || 20);
+      const totalTarget = Math.max(1, coworkers.length * goalPer);
+      const totalCompleted = coworkers.reduce((sum, c) => sum + getUserScheduleStats(project, c.name).completed, 0);
+      const pct = Math.min(100, Math.round((totalCompleted / totalTarget) * 100));
+      return { totalCompleted: +totalCompleted.toFixed(1), totalTarget, pct };
+    }
+
+    /* =========================================================================
+       DEMO PROJECT GENERATOR
+       ========================================================================= */
+    function createDemoProjectData(userName) {
+      const t = todayStr();
+      const code = 'GRID-' + Math.floor(1000 + Math.random() * 9000);
+      const me = userName || 'Alex Rivera';
+      return {
+        id: code,
+        name: 'Project Horizon — Playable Demo',
+        targetEndDate: addDays(t, 12),
+        hourGoalPerCoworker: 20,
+        createdAt: Date.now() - 86400000 * 3,
+        updatedAt: Date.now(),
+        lastActor: me,
+        coworkers: [
+          { id: uid(), name: me, role: 'Project Lead', joinedAt: Date.now() - 86400000 * 3, lastActive: Date.now() },
+          { id: uid(), name: 'Maya Chen', role: 'Systems Engineer', joinedAt: Date.now() - 86400000 * 2, lastActive: Date.now() - 1800000 },
+          { id: uid(), name: 'Samir Patel', role: 'Design & Audio', joinedAt: Date.now() - 86400000 * 2, lastActive: Date.now() - 5400000 },
+        ],
+        milestones: [
+          { id: uid(), title: 'Core movement & physics prototype', targetDate: addDays(t, 2), completed: true },
+          { id: uid(), title: 'Finish playable vertical slice demo', targetDate: addDays(t, 7), completed: false },
+          { id: uid(), title: 'QA polish & Launch v1.0', targetDate: addDays(t, 12), completed: false },
+        ],
+        versions: [
+          {
+            id: uid(), version: 'v0.9.2', fileName: 'horizon_build_092.zip', fileSize: 14820340,
+            fileType: 'application/zip', releaseNote: 'Added inventory hotbar and fixed camera jitter on resize.',
+            uploader: 'Maya Chen', ts: Date.now() - 7200000, dataUrl: null,
+            comments: [
+              { id: uid(), author: 'Samir Patel', text: 'Camera feels super smooth now! Next build let us add the ambient wind loop.', ts: Date.now() - 5100000 }
+            ]
+          },
+          {
+            id: uid(), version: 'v0.9.1', fileName: 'level_generator.py', fileSize: 8420,
+            fileType: 'text/x-python', releaseNote: 'Procedural dungeon room placement script.',
+            uploader: me, ts: Date.now() - 86400000, dataUrl: 'data:text/plain;base64,' + btoa('# GridSync Demo Script\ndef generate_level(seed=42):\n    return {"seed": seed, "rooms": 12}\n'),
+            comments: []
+          }
+        ],
+        notes: [
+          {
+            id: 'note-1', folder: 'Design Docs', title: 'Core Game Loop & Mechanics',
+            content: '# Core Loop\n\n- Explore procedural sector\n- Gather energy cells\n- Upgrade base grid\n\n```\nenergy_output = base_rate * efficiency_multiplier\n```\n\nKeep the pacing crisp and readable.',
+            updatedAt: Date.now() - 3600000, author: me
+          },
+          {
+            id: 'note-2', folder: 'Architecture', title: 'Offline Sync Checklist',
+            content: '## Sync Requirements\n- Queue all mutations when offline\n- Cache uploaded builds locally in IndexedDB\n- Auto-merge when reconnected',
+            updatedAt: Date.now() - 7200000, author: 'Maya Chen'
+          }
+        ],
+        noteFolders: ['Design Docs', 'Architecture', 'Meeting Notes'],
+        todos: [
+          { id: uid(), title: 'Implement save-state export to JSON', priority: 'Now', estHours: 2.5, assignee: me, completed: false },
+          { id: uid(), title: 'Balance enemy spawn curve for Level 2', priority: 'Now', estHours: 2, assignee: 'Maya Chen', completed: true },
+          { id: uid(), title: 'Record UI click & hover sound effects', priority: 'Next', estHours: 3, assignee: 'Samir Patel', completed: false },
+          { id: uid(), title: 'Prepare itch.io store banner & screenshots', priority: 'Later', estHours: 2, assignee: me, completed: false },
+        ],
+        scheduleBlocks: [
+          // Current user has 6h completed + 11h planned = 17h (3.0h deficit to demonstrate Auto-Balance!)
+          { id: uid(), userName: me, date: addDays(t, -1), time: '10:00', label: 'Architecture & repo setup', plannedHours: 6, actualHours: 6, completed: true, linkedVersionId: '' },
+          { id: uid(), userName: me, date: t, time: '14:00', label: 'Implement save-state export', plannedHours: 4, actualHours: null, completed: false, linkedVersionId: '' },
+          { id: uid(), userName: me, date: addDays(t, 1), time: '09:30', label: 'UI polish & responsive pass', plannedHours: 4, actualHours: null, completed: false, linkedVersionId: '' },
+          { id: uid(), userName: me, date: addDays(t, 2), time: '11:00', label: 'Integration testing', plannedHours: 3, actualHours: null, completed: false, linkedVersionId: '' },
+          // Coworkers
+          { id: uid(), userName: 'Maya Chen', date: addDays(t, -1), time: '09:00', label: 'Physics & camera fix', plannedHours: 9.5, actualHours: 9.5, completed: true, linkedVersionId: '' },
+          { id: uid(), userName: 'Maya Chen', date: addDays(t, 1), time: '10:00', label: 'Pathfinding optimization', plannedHours: 10.5, actualHours: null, completed: false, linkedVersionId: '' },
+          { id: uid(), userName: 'Samir Patel', date: addDays(t, -1), time: '13:00', label: 'Tileset & palette pass', plannedHours: 7, actualHours: 7, completed: true, linkedVersionId: '' },
+          { id: uid(), userName: 'Samir Patel', date: addDays(t, 2), time: '15:00', label: 'Audio mastering', plannedHours: 13, actualHours: null, completed: false, linkedVersionId: '' },
+        ],
+        references: [
+          { id: uid(), title: 'Clean Utilitarian UI Reference', tag: 'UI Feel', type: 'link', url: 'https://developer.mozilla.org', uploader: me, ts: Date.now() - 86400000 },
+          { id: uid(), title: 'Isometric Forest Palette', tag: 'Target Art Style', type: 'image', url: 'https://placehold.co/640x360/E6F4EA/107C41?text=Target+Art+Style+Moodboard', uploader: 'Samir Patel', ts: Date.now() - 43200000 },
+        ],
+        activity: [
+          { id: uid(), actor: 'Maya Chen', text: 'uploaded version v0.9.2 (horizon_build_092.zip)', ts: Date.now() - 7200000 },
+          { id: uid(), actor: 'Samir Patel', text: 'commented on v0.9.2', ts: Date.now() - 5100000 },
+          { id: uid(), actor: me, text: 'completed 6.0h scheduled block: Architecture & repo setup', ts: Date.now() - 86400000 },
+        ],
+        chat: [
+          { id: uid(), author: 'Maya Chen', text: 'Just pushed v0.9.2 before heading offline. Let me know how the camera feels!', ts: Date.now() - 7000000 },
+          { id: uid(), author: 'Samir Patel', text: 'Tested it locally—super smooth. Uploading the new SFX pack tonight.', ts: Date.now() - 4800000 },
+        ],
+        issues: [
+          { id: uid(), title: 'Canvas flickers briefly on window resize', description: 'Occurs when dragging window from ultrawide to laptop screen.', status: 'In Progress', reporter: 'Maya Chen', ts: Date.now() - 12000000 },
+          { id: uid(), title: 'Export button should include timestamps in filename', description: 'Makes local backups easier to sort chronologically.', status: 'Open', reporter: me, ts: Date.now() - 3600000 },
+          { id: uid(), title: 'Fix audio mute state not persisting', description: 'Resolved in v0.9.2.', status: 'Fixed', reporter: 'Samir Patel', ts: Date.now() - 86400000 },
+        ]
+      };
+    }
+
+    /* =========================================================================
+       ONBOARDING & PROJECT LIFECYCLE
+       ========================================================================= */
+    window.switchOnboardingTab = function(tab) {
+      ['create', 'join', 'saved'].forEach(t => {
+        const btn = document.getElementById('onb-tab-' + t);
+        const active = t === tab;
+        btn.className = active
+          ? 'pb-2.5 border-b-2 border-excel-green text-excel-green transition'
+          : 'pb-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition';
+      });
+      document.getElementById('form-create-project').classList.toggle('hidden', tab !== 'create');
+      document.getElementById('form-join-project').classList.toggle('hidden', tab !== 'join');
+      document.getElementById('panel-saved-projects').classList.toggle('hidden', tab !== 'saved');
+      if (tab === 'saved') renderSavedProjectsList();
+    };
+
+    function renderSavedProjectsList() {
+      const meta = LocalPersistenceLayer.getMeta();
+      const container = document.getElementById('saved-projects-list');
+      if (!meta.projects || meta.projects.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500 py-6 text-center">No cached projects yet. Create a new project or join one with an invite code.</p>`;
+        return;
+      }
+      container.innerHTML = meta.projects.map(p => `
+        <div class="flex items-center justify-between p-3 rounded-lg border border-slate-200 hover:border-excel-green hover:bg-emerald-50/40 transition">
+          <div>
+            <div class="text-sm font-semibold text-slate-800">${esc(p.name)}</div>
+            <div class="text-xs font-mono text-slate-500">${esc(p.id)} · Updated ${timeAgo(p.updatedAt)}</div>
+          </div>
+          <button onclick="openCachedProject('${esc(p.id)}')" class="px-3 py-1.5 bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold rounded-md transition">Open</button>
+        </div>
+      `).join('');
+    }
+
+    window.openCachedProject = async function(projectId) {
+      const meta = LocalPersistenceLayer.getMeta();
+      const userName = meta.userName || 'Collaborator';
+      const proj = await CloudSyncLayer.fetchProjectOnce(projectId);
+      if (proj) {
+        enterProject(proj, userName);
+      } else {
+        showToast('Could not load project from cache or cloud.', 'error');
+      }
+    };
+
+    window.handleCreateProject = function(e) {
+      e.preventDefault();
+      const userName = document.getElementById('create-user-name').value.trim();
+      const projName = document.getElementById('create-project-name').value.trim();
+      const endDate = document.getElementById('create-end-date').value;
+      const hourGoal = parseFloat(document.getElementById('create-hour-goal').value) || 20;
+      const code = 'GRID-' + Math.floor(1000 + Math.random() * 9000);
+
+      const newProj = {
+        id: code,
+        name: projName,
+        targetEndDate: endDate,
+        hourGoalPerCoworker: hourGoal,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        lastActor: userName,
+        coworkers: [{ id: uid(), name: userName, role: 'Project Lead', joinedAt: Date.now(), lastActive: Date.now() }],
+        milestones: [],
+        versions: [],
+        notes: [{ id: uid(), folder: 'General', title: 'Project Kickoff Notes', content: `# ${projName}\n\nWelcome to your unlimited notes space.`, updatedAt: Date.now(), author: userName }],
+        noteFolders: ['General'],
+        todos: [],
+        scheduleBlocks: [],
+        references: [],
+        activity: [{ id: uid(), actor: userName, text: `created project "${projName}" (${code})`, ts: Date.now() }],
+        chat: [],
+        issues: []
+      };
+
+      CloudSyncLayer.pushProject(newProj);
+      enterProject(newProj, userName);
+      showToast(`Project created! Invite code: ${code}`, 'success');
+    };
+
+    window.handleJoinProject = async function(e) {
+      e.preventDefault();
+      const userName = document.getElementById('join-user-name').value.trim();
+      const code = document.getElementById('join-invite-code').value.trim().toUpperCase();
+      if (!code || !userName) return;
+
+      const proj = await CloudSyncLayer.fetchProjectOnce(code);
+      if (!proj) {
+        showToast(`Project "${code}" not found in cloud or local cache.`, 'error');
+        return;
+      }
+      ensureCoworkerInRoster(proj, userName);
+      proj.activity.unshift({ id: uid(), actor: userName, text: 'joined the project', ts: Date.now() });
+      proj.updatedAt = Date.now();
+      proj.lastActor = userName;
+      CloudSyncLayer.pushProject(proj);
+      enterProject(proj, userName);
+      showToast(`Joined ${proj.name} as ${userName}`, 'success');
+    };
+
+    window.launchDemoProject = function() {
+      const nameInput = document.getElementById('create-user-name').value.trim();
+      const userName = nameInput || LocalPersistenceLayer.getMeta().userName || 'Alex Rivera';
+      const demo = createDemoProjectData(userName);
+      CloudSyncLayer.pushProject(demo);
+      enterProject(demo, userName);
+      showToast('Demo Project loaded! Try auto-balancing your schedule in Tab 6.', 'success');
+    };
+
+    function enterProject(project, userName) {
+      state.project = project;
+      state.currentUser = userName;
+      LocalPersistenceLayer.setUserName(userName);
+      LocalPersistenceLayer.saveProjectLocal(project);
+      if (project.notes && project.notes.length > 0 && !state.activeNoteId) {
+        state.activeNoteId = project.notes[0].id;
+      }
+
+      document.getElementById('onboarding-overlay').classList.add('hidden');
+      document.getElementById('close-onboarding-btn').classList.remove('hidden');
+      document.getElementById('app-header').classList.remove('hidden');
+      document.getElementById('app-main').classList.remove('hidden');
+
+      updateHeaderUI();
+      renderTabBar();
+      renderActiveTab();
+
+      // Subscribe to real-time cloud updates
+      CloudSyncLayer.subscribeProject(project.id, (remoteProj) => {
+        if (!state.project || remoteProj.id !== state.project.id) return;
+        if (remoteProj.updatedAt > state.project.updatedAt) {
+          const actor = remoteProj.lastActor;
+          state.project = remoteProj;
+          LocalPersistenceLayer.saveProjectLocal(remoteProj);
+          updateHeaderUI();
+          renderActiveTab();
+          if (actor && actor !== state.currentUser) {
+            showToast(`Synced new update from ${actor}`, 'success');
+          }
+        }
+      });
+    }
+
+    window.openOnboardingModal = function() {
+      const meta = LocalPersistenceLayer.getMeta();
+      if (meta.userName) {
+        document.getElementById('create-user-name').value = meta.userName;
+        document.getElementById('join-user-name').value = meta.userName;
+      }
+      document.getElementById('onboarding-overlay').classList.remove('hidden');
+      if (state.project) document.getElementById('close-onboarding-btn').classList.remove('hidden');
+    };
+
+    window.closeOnboardingModal = function() {
+      if (state.project) document.getElementById('onboarding-overlay').classList.add('hidden');
+    };
+
+    window.openUserSwitchModal = function() {
+      const coworkers = state.project?.coworkers || [];
+      openModal(`
+        <div class="p-5">
+          <h3 class="text-base font-bold text-slate-900 mb-1">Switch Display Name</h3>
+          <p class="text-xs text-slate-500 mb-4">Your Personal Schedule (Tab 6) and activity attribution follow your active display name.</p>
+          <div class="space-y-2 mb-4">
+            ${coworkers.map(c => `
+              <button onclick="switchCurrentUser('${esc(c.name)}')" class="w-full flex items-center justify-between px-3 py-2 rounded-lg border text-sm ${c.name === state.currentUser ? 'border-excel-green bg-excel-tint font-semibold text-excel-green' : 'border-slate-200 hover:bg-slate-50'}">
+                <span>${esc(c.name)}</span>
+                <span class="text-xs opacity-70">${c.name === state.currentUser ? 'Active' : 'Switch'}</span>
+              </button>
+            `).join('')}
+          </div>
+          <form onsubmit="handleCustomUserSwitch(event)" class="flex gap-2">
+            <input id="switch-custom-name" type="text" required placeholder="Or enter a new coworker name..." class="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-excel-green" />
+            <button type="submit" class="px-3 py-2 bg-excel-green text-white text-xs font-semibold rounded-lg hover:bg-excel-dark">Join</button>
+          </form>
+        </div>
+      `);
+    };
+
+    window.switchCurrentUser = function(name) {
+      state.currentUser = name;
+      LocalPersistenceLayer.setUserName(name);
+      mutateProject(p => ensureCoworkerInRoster(p, name));
+      updateHeaderUI();
+      closeModal();
+      showToast(`Switched active user to ${name}`, 'info');
+    };
+
+    window.handleCustomUserSwitch = function(e) {
+      e.preventDefault();
+      const name = document.getElementById('switch-custom-name').value.trim();
+      if (name) switchCurrentUser(name);
+    };
+
+    /* =========================================================================
+       HEADER & 10-TAB NAVIGATION
+       ========================================================================= */
+    function updateHeaderUI() {
+      if (!state.project) return;
+      document.getElementById('header-project-name').textContent = state.project.name;
+      document.getElementById('header-invite-code').textContent = state.project.id;
+      document.getElementById('header-user-avatar').textContent = initials(state.currentUser);
+      const sel = document.getElementById('header-user-select');
+      if (sel) {
+        sel.innerHTML = (state.project.coworkers || []).map(c =>
+          `<option value="${esc(c.name)}" ${c.name === state.currentUser ? 'selected' : ''}>${esc(c.name)}</option>`
+        ).join('');
+      }
+    }
+
+    function updateSyncBadge(status) {
+      const badge = document.getElementById('sync-status-badge');
+      const dot = document.getElementById('sync-status-dot');
+      const text = document.getElementById('sync-status-text');
+      if (!badge || !dot || !text) return;
+
+      const styles = {
+        synced: {
+          badge: 'bg-emerald-50 text-excel-green border-emerald-200',
+          dot: 'bg-excel-green',
+          label: 'Synced'
+        },
+        syncing: {
+          badge: 'bg-blue-50 text-blue-700 border-blue-200',
+          dot: 'bg-blue-500 animate-pulse',
+          label: 'Syncing...'
+        },
+        offline: {
+          badge: 'bg-amber-50 text-amber-800 border-amber-200',
+          dot: 'bg-amber-500',
+          label: 'Offline (Cached)'
+        },
+        local: {
+          badge: 'bg-emerald-50 text-excel-green border-emerald-200',
+          dot: 'bg-excel-green',
+          label: 'Auto-Saved'
+        }
+      };
+      const cfg = styles[status] || styles.local;
+      badge.className = `flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition cursor-pointer ${cfg.badge}`;
+      dot.className = `w-2 h-2 rounded-full ${cfg.dot}`;
+      text.textContent = cfg.label;
+    }
+
+    window.triggerManualSync = async function() {
+      if (!state.project) return;
+      if (CloudSyncLayer.getSimulateOffline()) {
+        showToast('Offline simulation is ON. Disable it in Tab 10 (Settings) to sync.', 'warn');
+        return;
+      }
+      await CloudSyncLayer.flushOfflineQueue();
+      const ok = await CloudSyncLayer.pushProject(state.project);
+      showToast(ok ? 'Project synced with cloud.' : 'Saved locally to device cache.', ok ? 'success' : 'info');
+    };
+
+    window.copyInviteCode = function() {
+      if (!state.project) return;
+      const url = `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(state.project.id)}`;
+      copyToClipboard(url, `Copied invite link (${state.project.id})`);
+    };
+
+    function openModal(html) {
+      const root = document.getElementById('modal-root');
+      root.innerHTML = `<div class="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-lg w-full max-h-[90vh] overflow-y-auto relative">${html}</div>`;
+      root.classList.remove('hidden');
+      root.onclick = (e) => { if (e.target === root) closeModal(); };
+    }
+
+    window.closeModal = function() {
+      const root = document.getElementById('modal-root');
+      root.classList.add('hidden');
+      root.innerHTML = '';
+    };
+
+    function renderTabBar() {
+      const bar = document.getElementById('tab-bar');
+      if (!bar) return;
+      bar.innerHTML = TABS.map(t => `
+        <button role="tab" data-tab="${t.id}" onclick="switchTab('${t.id}')"
+          class="px-3 py-2.5 text-xs font-semibold whitespace-nowrap transition rounded-t-md ${state.activeTab === t.id ? 'text-excel-green bg-emerald-50/50' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'}">
+          ${esc(t.label)}
+        </button>
+      `).join('') + `<div id="tab-indicator" class="absolute bottom-0 left-0 h-0.5 bg-excel-green rounded-t-full pointer-events-none"></div>`;
+      requestAnimationFrame(updateTabIndicator);
+    }
+
+    function updateTabIndicator() {
+      const btn = document.querySelector(`#tab-bar [data-tab="${state.activeTab}"]`);
+      const ind = document.getElementById('tab-indicator');
+      if (!btn || !ind) return;
+      ind.style.width = btn.offsetWidth + 'px';
+      ind.style.transform = `translateX(${btn.offsetLeft}px)`;
+    }
+
+    window.switchTab = function(tabId) {
+      state.activeTab = tabId;
+      document.querySelectorAll('#tab-bar [data-tab]').forEach(btn => {
+        const active = btn.dataset.tab === tabId;
+        btn.className = `px-3 py-2.5 text-xs font-semibold whitespace-nowrap transition rounded-t-md ${active ? 'text-excel-green bg-emerald-50/50' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'}`;
+      });
+      updateTabIndicator();
+      renderActiveTab();
+    };
+
+    function renderActiveTab() {
+      const main = document.getElementById('app-main');
+      if (!main || !state.project) return;
+      const renderers = {
+        overview: renderOverviewTab,
+        goals: renderGoalsTab,
+        versions: renderVersionsTab,
+        ideas: renderIdeasTab,
+        todos: renderTodosTab,
+        schedule: renderScheduleTab,
+        stats: renderStatsTab,
+        references: renderReferencesTab,
+        activity: renderActivityTab,
+        settings: renderSettingsTab,
+      };
+      (renderers[state.activeTab] || renderOverviewTab)(main);
+    }
+
+    /* =========================================================================
+       TAB 1: OVERVIEW & TEAM HUB
+       ========================================================================= */
+    function renderOverviewTab(container) {
+      const p = state.project;
+      const team = getTeamProgress(p);
+      const myStats = getUserScheduleStats(p, state.currentUser);
+      const openTodos = (p.todos || []).filter(t => !t.completed).length;
+      const openIssues = (p.issues || []).filter(i => i.status !== 'Fixed').length;
+      const upcomingMilestones = (p.milestones || []).filter(m => !m.completed).sort((a, b) => (a.targetDate || '').localeCompare(b.targetDate || ''));
+
+      container.innerHTML = `
+        <div class="space-y-5">
+          <!-- KPI Summary Row -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs">
+              <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Team Progress</div>
+              <div class="mt-1 flex items-baseline gap-2">
+                <span class="text-2xl font-bold text-excel-green font-mono">${team.pct}%</span>
+                <span class="text-xs text-slate-500 font-mono">${team.totalCompleted} / ${team.totalTarget}h</span>
+              </div>
+              <div class="mt-2 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full bg-excel-green hour-bar-segment" style="width:${team.pct}%"></div>
+              </div>
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs">
+              <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">My Hours (${esc(state.currentUser)})</div>
+              <div class="mt-1 flex items-baseline gap-2">
+                <span class="text-2xl font-bold text-slate-900 font-mono">${myStats.completed}h</span>
+                <span class="text-xs text-slate-500 font-mono">/ ${myStats.goal}h goal</span>
+              </div>
+              <div class="mt-1.5 text-xs ${myStats.deficit > 0 ? 'text-amber-700 font-medium' : 'text-excel-green'}">
+                ${myStats.deficit > 0 ? `${myStats.deficit}h unscheduled deficit` : (myStats.deficit < 0 ? `${Math.abs(myStats.deficit)}h over-scheduled` : 'Schedule perfectly balanced')}
+              </div>
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs">
+              <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Target End Date</div>
+              <div class="mt-1 text-xl font-bold text-slate-900 font-mono">${esc(p.targetEndDate || 'Not set')}</div>
+              <div class="mt-1.5 text-xs text-slate-500">${upcomingMilestones.length} milestone(s) remaining</div>
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs">
+              <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Workspace Activity</div>
+              <div class="mt-1 text-xl font-bold text-slate-900 font-mono">${openTodos} <span class="text-xs font-normal text-slate-500">open to-dos</span></div>
+              <div class="mt-1.5 text-xs text-slate-500">${(p.versions || []).length} builds · ${openIssues} open issues</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <!-- Team Roster Table -->
+            <div class="lg:col-span-2 bg-white border border-slate-200 rounded-lg overflow-hidden shadow-2xs">
+              <div class="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+                <h2 class="text-xs font-bold uppercase tracking-wide text-slate-700">Joined Coworkers (${(p.coworkers || []).length})</h2>
+                <button onclick="openUserSwitchModal()" class="text-xs font-semibold text-excel-green hover:underline">+ Add / Switch User</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse excel-table text-xs">
+                  <thead>
+                    <tr>
+                      <th class="px-4 py-2.5">Coworker</th>
+                      <th class="px-4 py-2.5">Hours Logged</th>
+                      <th class="px-4 py-2.5">Progress</th>
+                      <th class="px-4 py-2.5">Last Active</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${(p.coworkers || []).map(c => {
+                      const s = getUserScheduleStats(p, c.name);
+                      return `
+                        <tr>
+                          <td class="px-4 py-2.5 font-medium text-slate-800">
+                            <div class="flex items-center gap-2">
+                              <span class="w-6 h-6 rounded-full bg-excel-tint text-excel-green font-bold text-[10px] flex items-center justify-center">${esc(initials(c.name))}</span>
+                              <span>${esc(c.name)}</span>
+                              ${c.name === state.currentUser ? '<span class="px-1.5 py-0.5 rounded bg-excel-tint text-excel-green text-[10px] font-semibold">You</span>' : ''}
+                            </div>
+                          </td>
+                          <td class="px-4 py-2.5 font-mono">${s.completed}h / ${s.goal}h</td>
+                          <td class="px-4 py-2.5">
+                            <div class="flex items-center gap-2">
+                              <div class="w-20 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div class="h-full bg-excel-green" style="width:${s.pct}%"></div>
+                              </div>
+                              <span class="font-mono text-slate-600">${s.pct}%</span>
+                            </div>
+                          </td>
+                          <td class="px-4 py-2.5 text-slate-500">${timeAgo(c.lastActive)}</td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Right Column: Invite & Deadlines -->
+            <div class="space-y-4">
+              <div class="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs">
+                <h3 class="text-xs font-bold uppercase tracking-wide text-slate-700 mb-2">Invite Coworkers</h3>
+                <p class="text-xs text-slate-500 mb-3">Share this invite code so teammates can join and sync asynchronously anytime.</p>
+                <div class="flex items-center gap-2">
+                  <div class="flex-1 px-3 py-2 bg-excel-tint border border-emerald-200 rounded-md font-mono text-sm font-bold text-excel-green text-center">${esc(p.id)}</div>
+                  <button onclick="copyInviteCode()" class="px-3.5 py-2 bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold rounded-md transition">Copy Link</button>
+                </div>
+              </div>
+
+              <div class="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs">
+                <div class="flex items-center justify-between mb-2">
+                  <h3 class="text-xs font-bold uppercase tracking-wide text-slate-700">Upcoming Deadlines</h3>
+                  <button onclick="switchTab('goals')" class="text-xs text-excel-green font-semibold hover:underline">Manage →</button>
+                </div>
+                ${upcomingMilestones.length === 0
+                  ? `<p class="text-xs text-slate-400 py-3">No upcoming milestones.</p>`
+                  : `<div class="divide-y divide-slate-100">
+                      ${upcomingMilestones.slice(0, 5).map(m => `
+                        <div class="py-2 flex items-center justify-between gap-2 text-xs">
+                          <span class="font-medium text-slate-700 truncate">${esc(m.title)}</span>
+                          <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">${esc(m.targetDate || 'TBD')}</span>
+                        </div>
+                      `).join('')}
+                    </div>`}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       TAB 2: GOALS & PROGRESS (Animated Circular Ring)
+       ========================================================================= */
+    function renderGoalsTab(container) {
+      const p = state.project;
+      const team = getTeamProgress(p);
+      const milestones = p.milestones || [];
+      const doneMs = milestones.filter(m => m.completed).length;
+      const r = 68;
+      const circ = 2 * Math.PI * r;
+      const initialOffset = circ - (state.lastRenderedPercent / 100) * circ;
+      const targetOffset = circ - (team.pct / 100) * circ;
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <!-- Animated Circular Progress Ring Card -->
+          <div class="bg-white border border-slate-200 rounded-lg p-5 shadow-2xs flex flex-col items-center text-center">
+            <h2 class="text-xs font-bold uppercase tracking-wide text-slate-700 mb-4 self-start">Overall Goal Completion</h2>
+            <div class="relative w-44 h-44 flex items-center justify-center my-2">
+              <svg class="w-44 h-44" viewBox="0 0 160 160">
+                <circle cx="80" cy="80" r="${r}" fill="none" stroke="#E2E8F0" stroke-width="12" />
+                <circle id="goal-ring-arc" class="progress-ring-circle" cx="80" cy="80" r="${r}" fill="none" stroke="#107C41" stroke-width="12" stroke-linecap="round"
+                  stroke-dasharray="${circ}" stroke-dashoffset="${initialOffset}" />
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span id="goal-ring-number" class="text-3xl font-bold text-slate-900 font-mono">${state.lastRenderedPercent}%</span>
+                <span class="text-[11px] text-slate-500 font-mono">${team.totalCompleted} / ${team.totalTarget}h</span>
+              </div>
+            </div>
+            <p class="text-xs text-slate-500 mt-2">${doneMs} of ${milestones.length} project milestones checked off</p>
+
+            <!-- Shared Targets Form -->
+            <form onsubmit="handleUpdateGoalsConfig(event)" class="w-full mt-5 pt-4 border-t border-slate-100 space-y-3 text-left">
+              <div>
+                <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Target End Date</label>
+                <input id="goals-end-date" type="date" value="${esc(p.targetEndDate || '')}" required class="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Shared Work-Hour Goal / Coworker</label>
+                <input id="goals-hour-target" type="number" min="1" max="500" step="0.5" value="${esc(p.hourGoalPerCoworker || 20)}" required class="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+              </div>
+              <button type="submit" class="w-full py-2 bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold rounded-md transition">Save Shared Targets</button>
+            </form>
+          </div>
+
+          <!-- Major Milestones List -->
+          <div class="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-5 shadow-2xs flex flex-col">
+            <h2 class="text-xs font-bold uppercase tracking-wide text-slate-700 mb-3">Major Project Milestones</h2>
+            <form onsubmit="handleAddMilestone(event)" class="flex flex-wrap gap-2 mb-4">
+              <input id="ms-title" type="text" required placeholder="e.g. Finish playable demo, Launch v1.0..." class="flex-1 min-w-[200px] px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+              <input id="ms-date" type="date" value="${esc(p.targetEndDate || todayStr())}" class="px-3 py-2 text-xs font-mono border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+              <button type="submit" class="px-4 py-2 bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold rounded-md transition">Add Milestone</button>
+            </form>
+
+            <div class="space-y-2 flex-1">
+              ${milestones.length === 0
+                ? `<p class="text-xs text-slate-400 text-center py-8">No milestones yet. Add your first project goal above.</p>`
+                : milestones.map(m => `
+                  <div class="flex items-center justify-between gap-3 p-3 rounded-lg border ${m.completed ? 'bg-emerald-50/40 border-emerald-200/70' : 'bg-white border-slate-200 hover:border-slate-300'} transition">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <button onclick="toggleMilestone('${m.id}')" class="w-5 h-5 rounded border flex items-center justify-center shrink-0 transition ${m.completed ? 'bg-excel-green border-excel-green text-white animate-check-pop' : 'border-slate-300 hover:border-excel-green bg-white'}">
+                        ${m.completed ? '✓' : ''}
+                      </button>
+                      <div class="min-w-0">
+                        <div class="text-sm font-medium strike-animated ${m.completed ? 'is-done' : 'text-slate-800'} truncate">${esc(m.title)}</div>
+                        <div class="text-[11px] font-mono text-slate-500">Target: ${esc(m.targetDate || 'No date')}</div>
+                      </div>
+                    </div>
+                    <button onclick="deleteMilestone('${m.id}')" class="text-slate-400 hover:text-red-600 text-xs px-2 py-1 rounded">Delete</button>
+                  </div>
+                `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+
+      // Animate ring stroke and number counter
+      requestAnimationFrame(() => {
+        const arc = document.getElementById('goal-ring-arc');
+        if (arc) arc.style.strokeDashoffset = targetOffset;
+        const numEl = document.getElementById('goal-ring-number');
+        const startVal = state.lastRenderedPercent;
+        const endVal = team.pct;
+        const duration = 550;
+        const startTime = performance.now();
+        function step(now) {
+          const progress = Math.min(1, (now - startTime) / duration);
+          const eased = 1 - Math.pow(1 - progress, 3);
+          const current = Math.round(startVal + (endVal - startVal) * eased);
+          if (numEl) numEl.textContent = current + '%';
+          if (progress < 1) requestAnimationFrame(step);
+          else state.lastRenderedPercent = endVal;
+        }
+        requestAnimationFrame(step);
+      });
+    }
+
+    window.handleUpdateGoalsConfig = function(e) {
+      e.preventDefault();
+      const targetEndDate = document.getElementById('goals-end-date').value;
+      const hourGoalPerCoworker = parseFloat(document.getElementById('goals-hour-target').value) || 20;
+      mutateProject(p => {
+        p.targetEndDate = targetEndDate;
+        p.hourGoalPerCoworker = hourGoalPerCoworker;
+      }, `updated project target to ${hourGoalPerCoworker}h/person by ${targetEndDate}`);
+      showToast('Shared targets updated', 'success');
+    };
+
+    window.handleAddMilestone = function(e) {
+      e.preventDefault();
+      const title = document.getElementById('ms-title').value.trim();
+      const targetDate = document.getElementById('ms-date').value;
+      if (!title) return;
+      mutateProject(p => {
+        p.milestones.push({ id: uid(), title, targetDate, completed: false });
+      }, `added milestone "${title}"`);
+    };
+
+    window.toggleMilestone = function(id) {
+      const m = state.project.milestones.find(x => x.id === id);
+      if (!m) return;
+      mutateProject(p => {
+        const item = p.milestones.find(x => x.id === id);
+        if (item) item.completed = !item.completed;
+      }, `${!m.completed ? 'completed' : 'reopened'} milestone "${m.title}"`);
+    };
+
+    window.deleteMilestone = function(id) {
+      mutateProject(p => { p.milestones = p.milestones.filter(x => x.id !== id); });
+    };
+
+    /* =========================================================================
+       TAB 3: VERSIONS & BUILDS (Universal File Repo + Comments)
+       ========================================================================= */
+    function renderVersionsTab(container) {
+      const versions = state.project.versions || [];
+      container.innerHTML = `
+        <div class="space-y-5">
+          <!-- Upload Dropzone Card -->
+          <div class="bg-white border border-slate-200 rounded-lg p-5 shadow-2xs">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 class="text-xs font-bold uppercase tracking-wide text-slate-700">Upload New Version / Build</h2>
+                <p class="text-xs text-slate-500">Any file type accepted (Python, C#, HTML, ZIP, EXE, assets). Cached locally in IndexedDB.</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+              <input id="ver-number" type="text" placeholder="Version (e.g. v0.9.3)" class="px-3 py-2 text-xs font-mono border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+              <input id="ver-note" type="text" placeholder="Release note / what changed..." class="md:col-span-2 px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+            </div>
+            <div id="version-drop-zone" class="drop-zone border-2 border-dashed border-slate-300 rounded-lg p-6 text-center cursor-pointer hover:border-excel-green hover:bg-emerald-50/30"
+              onclick="document.getElementById('ver-file-input').click()"
+              ondragover="event.preventDefault(); this.classList.add('drag-over')"
+              ondragleave="this.classList.remove('drag-over')"
+              ondrop="handleVersionDrop(event)">
+              <input id="ver-file-input" type="file" class="hidden" onchange="handleVersionFileSelect(this.files[0])" />
+              <div class="text-xs font-semibold text-slate-700">Drop any file here, or <span class="text-excel-green underline">browse from PC</span></div>
+              <div class="text-[11px] text-slate-400 mt-1">No file-type restrictions</div>
+            </div>
+          </div>
+
+          <!-- Version List -->
+          <div class="space-y-3">
+            ${versions.length === 0
+              ? `<div class="bg-white border border-slate-200 rounded-lg p-8 text-center text-xs text-slate-400">No builds or files uploaded yet.</div>`
+              : versions.map(v => {
+                const isOpen = state.expandedVersionComments.has(v.id);
+                const comments = v.comments || [];
+                return `
+                  <div class="bg-white border border-slate-200 rounded-lg shadow-2xs overflow-hidden">
+                    <div class="p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <span class="px-2 py-0.5 rounded bg-excel-tint text-excel-green font-mono text-xs font-bold">${esc(v.version)}</span>
+                          <span class="text-sm font-semibold text-slate-900 font-mono truncate">${esc(v.fileName)}</span>
+                          <span class="text-[11px] text-slate-400 font-mono">${formatBytes(v.fileSize)}</span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-1">${esc(v.releaseNote || 'No release notes provided.')}</p>
+                        <div class="text-[11px] text-slate-400 mt-1">Uploaded by <strong class="text-slate-600">${esc(v.uploader)}</strong> · ${timeAgo(v.ts)}</div>
+                      </div>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <button onclick="toggleVersionComments('${v.id}')" class="px-3 py-1.5 rounded-md border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700">
+                          Comments (${comments.length})
+                        </button>
+                        <button onclick="downloadVersion('${v.id}')" class="px-3 py-1.5 rounded-md bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold transition">
+                          Download
+                        </button>
+                        <button onclick="deleteVersion('${v.id}')" class="px-2 py-1.5 text-xs text-slate-400 hover:text-red-600">✕</button>
+                      </div>
+                    </div>
+
+                    ${isOpen ? `
+                      <div class="border-t border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                        ${comments.length === 0
+                          ? `<p class="text-xs text-slate-400">No feedback yet. Leave a note on what to add or fix next.</p>`
+                          : comments.map(c => `
+                            <div class="bg-white border border-slate-200 rounded-md p-2.5 text-xs">
+                              <div class="flex items-center justify-between mb-1">
+                                <span class="font-semibold text-slate-800">${esc(c.author)}</span>
+                                <span class="text-[10px] text-slate-400">${timeAgo(c.ts)}</span>
+                              </div>
+                              <p class="text-slate-600">${esc(c.text)}</p>
+                            </div>
+                          `).join('')}
+                        <form onsubmit="handleAddVersionComment(event, '${v.id}')" class="flex gap-2">
+                          <input id="vc-input-${v.id}" type="text" required placeholder="Leave feedback or next steps..." class="flex-1 px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:border-excel-green" />
+                          <button type="submit" class="px-3 py-1.5 bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold rounded-md">Post</button>
+                        </form>
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    window.handleVersionDrop = function(e) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('drag-over');
+      const file = e.dataTransfer?.files?.[0];
+      if (file) handleVersionFileSelect(file);
+    };
+
+    window.handleVersionFileSelect = async function(file) {
+      if (!file) return;
+      const verId = uid();
+      const verNum = document.getElementById('ver-number')?.value.trim() || `v1.${(state.project.versions || []).length + 1}`;
+      const note = document.getElementById('ver-note')?.value.trim() || '';
+
+      await LocalPersistenceLayer.saveBlob('ver_' + verId, file, { name: file.name, type: file.type });
+
+      // Store small files inline so synced coworkers can also download immediately
+      let dataUrl = null;
+      if (file.size <= 150 * 1024) {
+        dataUrl = await new Promise(res => {
+          const r = new FileReader();
+          r.onload = () => res(r.result);
+          r.onerror = () => res(null);
+          r.readAsDataURL(file);
+        });
+      }
+
+      mutateProject(p => {
+        p.versions.unshift({
+          id: verId,
+          version: verNum,
+          fileName: file.name,
+          fileSize: file.size,
+          fileType: file.type || 'application/octet-stream',
+          releaseNote: note,
+          uploader: state.currentUser,
+          ts: Date.now(),
+          dataUrl,
+          comments: []
+        });
+      }, `uploaded version ${verNum} (${file.name})`);
+      showToast(`Uploaded ${file.name} (${verNum})`, 'success');
+    };
+
+    window.downloadVersion = async function(id) {
+      const v = (state.project.versions || []).find(x => x.id === id);
+      if (!v) return;
+      const cached = await LocalPersistenceLayer.getBlob('ver_' + id);
+      if (cached && cached.blob) {
+        const url = URL.createObjectURL(cached.blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = v.fileName; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return;
+      }
+      if (v.dataUrl) {
+        const a = document.createElement('a');
+        a.href = v.dataUrl; a.download = v.fileName; a.click();
+        return;
+      }
+      showToast('Large file is cached locally on the uploader\'s device.', 'warn');
+    };
+
+    window.toggleVersionComments = function(id) {
+      if (state.expandedVersionComments.has(id)) state.expandedVersionComments.delete(id);
+      else state.expandedVersionComments.add(id);
+      renderActiveTab();
+    };
+
+    window.handleAddVersionComment = function(e, id) {
+      e.preventDefault();
+      const input = document.getElementById('vc-input-' + id);
+      const text = input?.value.trim();
+      if (!text) return;
+      const v = state.project.versions.find(x => x.id === id);
+      mutateProject(p => {
+        const target = p.versions.find(x => x.id === id);
+        if (target) {
+          target.comments = target.comments || [];
+          target.comments.push({ id: uid(), author: state.currentUser, text, ts: Date.now() });
+        }
+      }, `commented on ${v ? v.version : 'a version'}`);
+    };
+
+    window.deleteVersion = function(id) {
+      mutateProject(p => { p.versions = p.versions.filter(x => x.id !== id); });
+    };
+
+    /* =========================================================================
+       TAB 4: IDEAS (Unlimited Notes + Folders + Edit/Split/Preview Markdown)
+       ========================================================================= */
+    function renderSimpleMarkdown(md) {
+      let html = esc(md || '');
+      html = html.replace(/```([\s\S]*?)```/g, (_, code) => `<pre class="bg-slate-900 text-emerald-300 p-3 rounded-md text-xs font-mono overflow-x-auto my-2"><code>${code.trim()}</code></pre>`);
+      html = html.replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 bg-slate-100 text-excel-dark rounded font-mono text-[11px]">$1</code>');
+      html = html.replace(/^### (.+)$/gm, '<h3 class="text-sm font-bold text-slate-800 mt-3 mb-1">$1</h3>');
+      html = html.replace(/^## (.+)$/gm, '<h2 class="text-base font-bold text-slate-900 mt-4 mb-1.5 border-b border-slate-100 pb-1">$1</h2>');
+      html = html.replace(/^# (.+)$/gm, '<h1 class="text-lg font-bold text-excel-dark mt-2 mb-2">$1</h1>');
+      html = html.replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-slate-900">$1</strong>');
+      html = html.replace(/^- (.+)$/gm, '<li class="ml-4 list-disc text-slate-700">$1</li>');
+      html = html.replace(/\n/g, '<br/>');
+      return html;
+    }
+
+    function renderIdeasTab(container) {
+      const notes = state.project.notes || [];
+      const folders = ['ALL', ...new Set([...(state.project.noteFolders || []), ...notes.map(n => n.folder || 'General')])];
+      const q = (state.noteSearch || '').toLowerCase();
+      const filtered = notes.filter(n => {
+        const matchFolder = state.noteFolderFilter === 'ALL' || (n.folder || 'General') === state.noteFolderFilter;
+        const matchSearch = !q || (n.title || '').toLowerCase().includes(q) || (n.content || '').toLowerCase().includes(q);
+        return matchFolder && matchSearch;
+      });
+      const activeNote = notes.find(n => n.id === state.activeNoteId) || filtered[0] || null;
+      if (activeNote) state.activeNoteId = activeNote.id;
+
+      const wordCount = activeNote ? (activeNote.content || '').trim().split(/\s+/).filter(Boolean).length : 0;
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 min-h-[540px]">
+          <!-- Sidebar -->
+          <div class="bg-white border border-slate-200 rounded-lg p-3 flex flex-col shadow-2xs">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold uppercase text-slate-700">Pages (${notes.length})</span>
+              <button onclick="createNewNote()" class="px-2.5 py-1 bg-excel-green hover:bg-excel-dark text-white text-[11px] font-semibold rounded">+ New Page</button>
+            </div>
+            <input type="text" value="${esc(state.noteSearch)}" oninput="setNoteSearch(this.value)" placeholder="Search notes..." class="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-md mb-2 focus:outline-none focus:border-excel-green" />
+            <div class="flex flex-wrap gap-1 mb-3">
+              ${folders.map(f => `
+                <button onclick="setNoteFolderFilter('${esc(f)}')" class="px-2 py-0.5 rounded text-[10px] font-semibold transition ${state.noteFolderFilter === f ? 'bg-excel-green text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${esc(f)}</button>
+              `).join('')}
+            </div>
+            <div class="space-y-1 overflow-y-auto flex-1">
+              ${filtered.map(n => `
+                <button onclick="selectNote('${n.id}')" class="w-full text-left p-2.5 rounded-md border transition ${activeNote && activeNote.id === n.id ? 'bg-excel-tint border-emerald-200 text-excel-dark' : 'border-transparent hover:bg-slate-50'}">
+                  <div class="text-xs font-semibold truncate">${esc(n.title || 'Untitled')}</div>
+                  <div class="text-[10px] text-slate-500 mt-0.5">${esc(n.folder || 'General')} · ${timeAgo(n.updatedAt)}</div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Editor / Split / Preview Area -->
+          <div class="lg:col-span-3 bg-white border border-slate-200 rounded-lg shadow-2xs flex flex-col overflow-hidden">
+            ${!activeNote ? `<div class="p-10 text-center text-xs text-slate-400">Create a note page to start brainstorming with no word limit.</div>` : `
+              <div class="p-3 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+                  <input id="note-title-input" type="text" value="${esc(activeNote.title)}" onchange="updateActiveNoteMeta()" class="flex-1 px-2.5 py-1 text-sm font-bold text-slate-900 bg-white border border-slate-200 rounded focus:outline-none focus:border-excel-green" />
+                  <input id="note-folder-input" type="text" value="${esc(activeNote.folder || 'General')}" onchange="updateActiveNoteMeta()" placeholder="Folder" class="w-28 px-2 py-1 text-xs bg-white border border-slate-200 rounded focus:outline-none focus:border-excel-green" />
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <div class="inline-flex rounded-md border border-slate-200 bg-white overflow-hidden text-[11px] font-semibold">
+                    ${['edit', 'split', 'preview'].map(m => `
+                      <button onclick="setNoteViewMode('${m}')" class="px-2.5 py-1 capitalize ${state.noteViewMode === m ? 'bg-excel-green text-white' : 'text-slate-600 hover:bg-slate-50'}">${m}</button>
+                    `).join('')}
+                  </div>
+                  <button onclick="deleteActiveNote()" class="px-2 py-1 text-xs text-slate-400 hover:text-red-600">Delete</button>
+                </div>
+              </div>
+
+              <!-- Formatting Toolbar -->
+              <div class="px-3 py-1.5 border-b border-slate-100 bg-white flex items-center justify-between text-[11px]">
+                <div class="flex items-center gap-1">
+                  <button onclick="insertNoteFormat('# ')" class="px-2 py-0.5 rounded hover:bg-slate-100 font-bold text-slate-600">H1</button>
+                  <button onclick="insertNoteFormat('## ')" class="px-2 py-0.5 rounded hover:bg-slate-100 font-bold text-slate-600">H2</button>
+                  <button onclick="insertNoteFormat('- ')" class="px-2 py-0.5 rounded hover:bg-slate-100 font-medium text-slate-600">• List</button>
+                  <button onclick="insertNoteFormat('\\n\`\`\`\\ncode\\n\`\`\`\\n')" class="px-2 py-0.5 rounded hover:bg-slate-100 font-mono text-slate-600">&lt;/&gt; Code</button>
+                </div>
+                <span id="note-word-count" class="font-mono text-slate-400">${wordCount} words · Unlimited</span>
+              </div>
+
+              <div class="flex-1 grid ${state.noteViewMode === 'split' ? 'grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200' : 'grid-cols-1'}">
+                ${state.noteViewMode !== 'preview' ? `
+                  <textarea id="note-content-input" oninput="handleNoteTyping(this.value)" placeholder="Write unlimited ideas, specs, or code snippets..." class="w-full h-full min-h-[420px] p-4 text-xs font-mono leading-relaxed text-slate-800 focus:outline-none resize-none">${esc(activeNote.content)}</textarea>
+                ` : ''}
+                ${state.noteViewMode !== 'edit' ? `
+                  <div id="note-preview-pane" class="p-4 text-xs leading-relaxed text-slate-700 overflow-y-auto max-h-[520px]">${renderSimpleMarkdown(activeNote.content)}</div>
+                ` : ''}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    let noteSaveTimer = null;
+    window.handleNoteTyping = function(val) {
+      const note = state.project.notes.find(n => n.id === state.activeNoteId);
+      if (!note) return;
+      note.content = val;
+      note.updatedAt = Date.now();
+      const preview = document.getElementById('note-preview-pane');
+      if (preview) preview.innerHTML = renderSimpleMarkdown(val);
+      const wc = document.getElementById('note-word-count');
+      if (wc) wc.textContent = `${val.trim().split(/\s+/).filter(Boolean).length} words · Unlimited`;
+      clearTimeout(noteSaveTimer);
+      noteSaveTimer = setTimeout(() => {
+        state.project.updatedAt = Date.now();
+        state.project.lastActor = state.currentUser;
+        CloudSyncLayer.pushProject(state.project);
+      }, 600);
+    };
+
+    window.updateActiveNoteMeta = function() {
+      const title = document.getElementById('note-title-input')?.value.trim() || 'Untitled';
+      const folder = document.getElementById('note-folder-input')?.value.trim() || 'General';
+      mutateProject(p => {
+        const n = p.notes.find(x => x.id === state.activeNoteId);
+        if (n) { n.title = title; n.folder = folder; n.updatedAt = Date.now(); }
+      });
+    };
+
+    window.createNewNote = function() {
+      const id = uid();
+      state.activeNoteId = id;
+      mutateProject(p => {
+        p.notes.unshift({ id, folder: state.noteFolderFilter === 'ALL' ? 'General' : state.noteFolderFilter, title: 'New Idea Page', content: '# New Idea\n\n', updatedAt: Date.now(), author: state.currentUser });
+      }, 'created a new Ideas page');
+    };
+
+    window.deleteActiveNote = function() {
+      const id = state.activeNoteId;
+      state.activeNoteId = null;
+      mutateProject(p => { p.notes = p.notes.filter(x => x.id !== id); });
+    };
+
+    window.insertNoteFormat = function(snippet) {
+      const ta = document.getElementById('note-content-input');
+      if (!ta) return;
+      const start = ta.selectionStart;
+      ta.value = ta.value.slice(0, start) + snippet + ta.value.slice(ta.selectionEnd);
+      ta.focus();
+      handleNoteTyping(ta.value);
+    };
+
+    window.selectNote = (id) => { state.activeNoteId = id; renderActiveTab(); };
+    window.setNoteViewMode = (m) => { state.noteViewMode = m; renderActiveTab(); };
+    window.setNoteSearch = (v) => { state.noteSearch = v; renderActiveTab(); };
+    window.setNoteFolderFilter = (f) => { state.noteFolderFilter = f; renderActiveTab(); };
+
+    /* =========================================================================
+       TAB 5: TO-DO / ACTION BOARD ("What We Should Do")
+       ========================================================================= */
+    function renderTodosTab(container) {
+      const todos = state.project.todos || [];
+      const cols = [
+        { key: 'Now', badge: 'bg-red-50 text-red-700 border-red-200' },
+        { key: 'Next', badge: 'bg-amber-50 text-amber-700 border-amber-200' },
+        { key: 'Later', badge: 'bg-slate-100 text-slate-600 border-slate-200' },
+      ];
+
+      container.innerHTML = `
+        <div class="space-y-5">
+          <!-- Add Task Bar -->
+          <form onsubmit="handleAddTodo(event)" class="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs flex flex-wrap gap-2.5 items-center">
+            <input id="todo-title" type="text" required placeholder="What should we do next?" class="flex-1 min-w-[200px] px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+            <select id="todo-priority" class="px-3 py-2 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:border-excel-green">
+              <option value="Now">Priority: Now</option>
+              <option value="Next">Priority: Next</option>
+              <option value="Later">Priority: Later</option>
+            </select>
+            <input id="todo-hours" type="number" min="0.5" max="40" step="0.5" value="2" class="w-24 px-3 py-2 text-xs font-mono border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" title="Estimated hours" />
+            <select id="todo-assignee" class="px-3 py-2 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:border-excel-green">
+              ${(state.project.coworkers || []).map(c => `<option value="${esc(c.name)}" ${c.name === state.currentUser ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+            </select>
+            <button type="submit" class="px-4 py-2 bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold rounded-md transition">Add Task</button>
+          </form>
+
+          <!-- 3-Column Priority Board -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            ${cols.map(col => {
+              const items = todos.filter(t => t.priority === col.key);
+              return `
+                <div class="bg-white border border-slate-200 rounded-lg shadow-2xs flex flex-col">
+                  <div class="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${col.badge}">${col.key}</span>
+                    <span class="text-xs font-mono text-slate-400">${items.length}</span>
+                  </div>
+                  <div class="p-3 space-y-2.5 flex-1">
+                    ${items.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6">No tasks</p>` : items.map(t => `
+                      <div class="p-3 rounded-lg border ${t.completed ? 'bg-slate-50 border-slate-200/70' : 'bg-white border-slate-200 hover:border-excel-green/60'} transition">
+                        <div class="flex items-start gap-2.5">
+                          <button onclick="toggleTodo('${t.id}')" class="mt-0.5 w-4 h-4 rounded border flex items-center justify-center text-[10px] shrink-0 ${t.completed ? 'bg-excel-green border-excel-green text-white animate-check-pop' : 'border-slate-300 bg-white'}">
+                            ${t.completed ? '✓' : ''}
+                          </button>
+                          <div class="flex-1 min-w-0">
+                            <div class="text-xs font-medium strike-animated ${t.completed ? 'is-done' : 'text-slate-800'}">${esc(t.title)}</div>
+                            <div class="flex items-center justify-between mt-2 text-[11px] text-slate-500">
+                              <span>${esc(t.assignee || 'Unassigned')} · <span class="font-mono">${t.estHours || 1}h</span></span>
+                              <div class="flex items-center gap-1.5">
+                                ${!t.completed ? `<button onclick="promoteTodoToSchedule('${t.id}')" class="text-excel-green hover:underline font-semibold" title="Add directly to your Personal Schedule">+ Schedule</button>` : ''}
+                                <button onclick="deleteTodo('${t.id}')" class="text-slate-400 hover:text-red-600">✕</button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    window.handleAddTodo = function(e) {
+      e.preventDefault();
+      const title = document.getElementById('todo-title').value.trim();
+      const priority = document.getElementById('todo-priority').value;
+      const estHours = parseFloat(document.getElementById('todo-hours').value) || 2;
+      const assignee = document.getElementById('todo-assignee').value;
+      if (!title) return;
+      mutateProject(p => {
+        p.todos.unshift({ id: uid(), title, priority, estHours, assignee, completed: false });
+      }, `added task "${title}" (${priority})`);
+    };
+
+    window.toggleTodo = function(id) {
+      const t = state.project.todos.find(x => x.id === id);
+      if (!t) return;
+      mutateProject(p => {
+        const item = p.todos.find(x => x.id === id);
+        if (item) item.completed = !item.completed;
+      }, `${!t.completed ? 'finished' : 'reopened'} task "${t.title}"`);
+    };
+
+    window.deleteTodo = function(id) {
+      mutateProject(p => { p.todos = p.todos.filter(x => x.id !== id); });
+    };
+
+    window.promoteTodoToSchedule = function(id) {
+      const t = state.project.todos.find(x => x.id === id);
+      if (!t) return;
+      mutateProject(p => {
+        p.scheduleBlocks.push({
+          id: uid(),
+          userName: state.currentUser,
+          date: todayStr(),
+          time: '10:00',
+          label: t.title,
+          plannedHours: Number(t.estHours || 2),
+          actualHours: null,
+          completed: false,
+          linkedVersionId: ''
+        });
+      });
+      showToast(`Promoted "${t.title}" to your Personal Schedule`, 'success');
+      switchTab('schedule');
+    };
+
+    /* =========================================================================
+       TAB 6: PERSONAL SCHEDULE (Private + Mandatory Auto-Balance Rule)
+       ========================================================================= */
+    function renderScheduleTab(container) {
+      const p = state.project;
+      const stats = getUserScheduleStats(p, state.currentUser);
+      const blocks = [...stats.blocks].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+      const versions = p.versions || [];
+
+      const scaleMax = Math.max(stats.goal, stats.completed + stats.plannedRemaining, 1);
+      const completedPct = Math.min(100, (stats.completed / scaleMax) * 100);
+      const plannedPct = Math.min(100 - completedPct, (stats.plannedRemaining / scaleMax) * 100);
+      const deficitPct = stats.deficit > 0 ? Math.min(100 - completedPct - plannedPct, (stats.deficit / scaleMax) * 100) : 0;
+
+      container.innerHTML = `
+        <div class="space-y-5">
+          <!-- Private Header & Mandatory Hour-Balance Bar -->
+          <div class="bg-white border border-slate-200 rounded-lg p-5 shadow-2xs">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider">Private</span>
+                  <h2 class="text-sm font-bold text-slate-900">${esc(state.currentUser)}'s Personal Schedule</h2>
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">Completed hours + remaining planned hours must always equal your <strong>${stats.goal}h</strong> shared goal.</p>
+              </div>
+              <div class="text-right font-mono text-xs">
+                <span class="font-bold text-excel-green">${stats.completed}h done</span>
+                <span class="text-slate-300 mx-1">+</span>
+                <span class="font-bold text-emerald-600">${stats.plannedRemaining}h planned</span>
+                <span class="text-slate-300 mx-1">=</span>
+                <span class="font-bold ${stats.deficit === 0 ? 'text-excel-green' : 'text-amber-700'}">${+(stats.completed + stats.plannedRemaining).toFixed(2)}h / ${stats.goal}h</span>
+              </div>
+            </div>
+
+            <!-- Animated Hour Distribution Bar -->
+            <div class="h-4 bg-slate-100 rounded-full overflow-hidden flex border border-slate-200">
+              <div class="hour-bar-segment bg-excel-green h-full" style="width:${completedPct}%" title="Completed: ${stats.completed}h"></div>
+              <div class="hour-bar-segment bg-emerald-400 h-full" style="width:${plannedPct}%" title="Planned: ${stats.plannedRemaining}h"></div>
+              ${deficitPct > 0 ? `<div class="hour-bar-segment bg-amber-400 h-full" style="width:${deficitPct}%" title="Deficit: ${stats.deficit}h"></div>` : ''}
+            </div>
+
+            <!-- Mandatory Auto-Balance Alert -->
+            ${stats.deficit !== 0 ? `
+              <div class="mt-4 p-3.5 rounded-lg border flex flex-wrap items-center justify-between gap-3 ${stats.deficit > 0 ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-blue-50 border-blue-200 text-blue-900'}">
+                <div class="text-xs">
+                  <strong>${stats.deficit > 0 ? `Deficit Alert: ${stats.deficit}h unscheduled!` : `Surplus: ${Math.abs(stats.deficit)}h over your ${stats.goal}h goal.`}</strong>
+                  <span class="block opacity-85 mt-0.5">${stats.deficit > 0 ? 'Missed or short sessions never disappear—redistribute these hours onto upcoming days.' : 'Trim upcoming sessions or auto-balance so your total matches the target.'}</span>
+                </div>
+                <button onclick="autoBalanceSchedule()" class="px-3.5 py-2 bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold rounded-md shadow-xs transition shrink-0">
+                  Auto-Balance to ${stats.goal}h
+                </button>
+              </div>
+            ` : `
+              <div class="mt-3 text-xs text-excel-green font-medium flex items-center gap-1.5">
+                <span>✓</span> Balanced: Completed + planned hours match the ${stats.goal}h target.
+              </div>
+            `}
+          </div>
+
+          <!-- Add Schedule Block Form -->
+          <form onsubmit="handleAddScheduleBlock(event)" class="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs grid grid-cols-1 sm:grid-cols-6 gap-2.5">
+            <input id="sb-date" type="date" value="${todayStr()}" required class="px-3 py-2 text-xs font-mono border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+            <input id="sb-time" type="time" value="10:00" required class="px-3 py-2 text-xs font-mono border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+            <input id="sb-label" type="text" required placeholder="Work session focus..." class="sm:col-span-2 px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+            <input id="sb-hours" type="number" min="0.5" max="16" step="0.5" value="${stats.deficit > 0 ? Math.min(4, stats.deficit) : 2}" required class="px-3 py-2 text-xs font-mono border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" title="Planned hours" />
+            <button type="submit" class="px-4 py-2 bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold rounded-md transition">+ Add Block</button>
+          </form>
+
+          <!-- Schedule Table -->
+          <div class="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-2xs">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse excel-table text-xs">
+                <thead>
+                  <tr>
+                    <th class="px-3 py-2.5 w-10">Done</th>
+                    <th class="px-3 py-2.5">Date & Time</th>
+                    <th class="px-3 py-2.5">Session Focus</th>
+                    <th class="px-3 py-2.5">Planned / Actual Hrs</th>
+                    <th class="px-3 py-2.5">Linked Version</th>
+                    <th class="px-3 py-2.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${blocks.length === 0
+                    ? `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">No time blocks scheduled yet. Add blocks above or click Auto-Balance.</td></tr>`
+                    : blocks.map(b => `
+                      <tr class="${b.completed ? 'bg-emerald-50/30' : ''}">
+                        <td class="px-3 py-2.5 text-center">
+                          <button onclick="toggleScheduleBlock('${b.id}')" class="w-5 h-5 rounded border flex items-center justify-center mx-auto ${b.completed ? 'bg-excel-green border-excel-green text-white animate-check-pop' : 'border-slate-300 bg-white hover:border-excel-green'}">
+                            ${b.completed ? '✓' : ''}
+                          </button>
+                        </td>
+                        <td class="px-3 py-2.5 font-mono whitespace-nowrap text-slate-600">${esc(b.date)} <span class="text-slate-400">${esc(b.time || '')}</span></td>
+                        <td class="px-3 py-2.5 font-medium strike-animated ${b.completed ? 'is-done' : 'text-slate-800'}">${esc(b.label)}</td>
+                        <td class="px-3 py-2.5 font-mono whitespace-nowrap">
+                          ${b.completed
+                            ? `<input type="number" min="0" max="24" step="0.5" value="${b.actualHours ?? b.plannedHours}" onchange="updateBlockActualHours('${b.id}', this.value)" class="w-16 px-2 py-1 border border-emerald-300 bg-white rounded text-xs font-mono font-bold text-excel-green" title="Actual hours worked" /> <span class="text-slate-400">/ ${b.plannedHours}h</span>`
+                            : `<input type="number" min="0.5" max="24" step="0.5" value="${b.plannedHours}" onchange="updateBlockPlannedHours('${b.id}', this.value)" class="w-16 px-2 py-1 border border-slate-200 bg-white rounded text-xs font-mono" title="Planned hours" /> h`}
+                        </td>
+                        <td class="px-3 py-2.5">
+                          <select onchange="linkVersionToBlock('${b.id}', this.value)" class="px-2 py-1 text-[11px] border border-slate-200 rounded bg-white max-w-[160px]">
+                            <option value="">— None —</option>
+                            ${versions.map(v => `<option value="${v.id}" ${b.linkedVersionId === v.id ? 'selected' : ''}>${esc(v.version)} (${esc(v.fileName)})</option>`).join('')}
+                          </select>
+                        </td>
+                        <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1.5">
+                          ${!b.completed ? `<button onclick="skipScheduleDay('${b.id}')" class="px-2 py-1 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-medium" title="Log 0h and move hours to remaining deficit">Skip Day (0h)</button>` : ''}
+                          <button onclick="deleteScheduleBlock('${b.id}')" class="text-slate-400 hover:text-red-600 px-1.5 py-1">✕</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    window.handleAddScheduleBlock = function(e) {
+      e.preventDefault();
+      const date = document.getElementById('sb-date').value;
+      const time = document.getElementById('sb-time').value;
+      const label = document.getElementById('sb-label').value.trim();
+      const plannedHours = parseFloat(document.getElementById('sb-hours').value) || 2;
+      if (!label) return;
+      mutateProject(p => {
+        p.scheduleBlocks.push({
+          id: uid(), userName: state.currentUser, date, time, label,
+          plannedHours, actualHours: null, completed: false, linkedVersionId: ''
+        });
+      });
+    };
+
+    window.toggleScheduleBlock = function(id) {
+      const b = state.project.scheduleBlocks.find(x => x.id === id);
+      if (!b) return;
+      const willComplete = !b.completed;
+      mutateProject(p => {
+        const item = p.scheduleBlocks.find(x => x.id === id);
+        if (item) {
+          item.completed = willComplete;
+          item.actualHours = willComplete ? (item.actualHours ?? item.plannedHours) : null;
+        }
+      }, willComplete ? `completed ${b.plannedHours}h scheduled block: ${b.label}` : null);
+    };
+
+    window.updateBlockActualHours = function(id, val) {
+      const hrs = Math.max(0, parseFloat(val) || 0);
+      mutateProject(p => {
+        const item = p.scheduleBlocks.find(x => x.id === id);
+        if (item) item.actualHours = hrs;
+      });
+    };
+
+    window.updateBlockPlannedHours = function(id, val) {
+      const hrs = Math.max(0.5, parseFloat(val) || 0.5);
+      mutateProject(p => {
+        const item = p.scheduleBlocks.find(x => x.id === id);
+        if (item) item.plannedHours = hrs;
+      });
+    };
+
+    window.skipScheduleDay = function(id) {
+      mutateProject(p => {
+        const item = p.scheduleBlocks.find(x => x.id === id);
+        if (item) {
+          item.completed = true;
+          item.actualHours = 0;
+        }
+      });
+      showToast('Logged 0h for skipped day. Click Auto-Balance to redistribute missed hours.', 'warn');
+    };
+
+    window.linkVersionToBlock = function(id, versionId) {
+      mutateProject(p => {
+        const item = p.scheduleBlocks.find(x => x.id === id);
+        if (item) item.linkedVersionId = versionId;
+      });
+    };
+
+    window.deleteScheduleBlock = function(id) {
+      mutateProject(p => { p.scheduleBlocks = p.scheduleBlocks.filter(x => x.id !== id); });
+    };
+
+    window.autoBalanceSchedule = function() {
+      mutateProject(p => {
+        const stats = getUserScheduleStats(p, state.currentUser);
+        const upcoming = p.scheduleBlocks.filter(b => b.userName === state.currentUser && !b.completed);
+        const needed = Math.max(0, +(stats.goal - stats.completed).toFixed(2));
+
+        if (needed <= 0) {
+          upcoming.forEach(b => { b.plannedHours = 0; });
+          p.scheduleBlocks = p.scheduleBlocks.filter(b => !(b.userName === state.currentUser && !b.completed && b.plannedHours === 0));
+          return;
+        }
+
+        if (upcoming.length === 0) {
+          // Create evenly split upcoming sessions over next 3 days
+          const days = Math.min(3, Math.max(1, Math.ceil(needed / 4)));
+          const perDay = +(needed / days).toFixed(2);
+          let rem = needed;
+          for (let i = 0; i < days; i++) {
+            const hrs = i === days - 1 ? +rem.toFixed(2) : perDay;
+            rem -= hrs;
+            p.scheduleBlocks.push({
+              id: uid(), userName: state.currentUser, date: addDays(todayStr(), i + 1),
+              time: '10:00', label: `Auto-balanced session ${i + 1}`,
+              plannedHours: hrs, actualHours: null, completed: false, linkedVersionId: ''
+            });
+          }
+        } else {
+          const perBlock = +(needed / upcoming.length).toFixed(2);
+          let rem = needed;
+          upcoming.forEach((b, i) => {
+            b.plannedHours = i === upcoming.length - 1 ? +Math.max(0, rem).toFixed(2) : perBlock;
+            rem -= b.plannedHours;
+          });
+        }
+      });
+      showToast('Schedule auto-balanced to match your exact hour goal!', 'success');
+    };
+
+    /* =========================================================================
+       TAB 7: COWORKER STATS TABLE (Sortable Spreadsheet + Team Total Row)
+       ========================================================================= */
+    function renderStatsTab(container) {
+      const p = state.project;
+      const rows = (p.coworkers || []).map(c => {
+        const s = getUserScheduleStats(p, c.name);
+        const tasksDone = (p.todos || []).filter(t => t.completed && t.assignee === c.name).length;
+        const versionsUp = (p.versions || []).filter(v => v.uploader === c.name).length;
+        return {
+          name: c.name,
+          hoursCompleted: s.completed,
+          hoursRemaining: s.remainingToGoal,
+          pct: s.pct,
+          tasksDone,
+          versionsUp,
+          lastActive: c.lastActive || 0
+        };
+      });
+
+      const { col, dir } = state.statsSort;
+      rows.sort((a, b) => {
+        const av = a[col], bv = b[col];
+        if (typeof av === 'string') return dir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
+        return dir === 'asc' ? av - bv : bv - av;
+      });
+
+      const totals = rows.reduce((acc, r) => ({
+        hoursCompleted: +(acc.hoursCompleted + r.hoursCompleted).toFixed(2),
+        hoursRemaining: +(acc.hoursRemaining + r.hoursRemaining).toFixed(2),
+        tasksDone: acc.tasksDone + r.tasksDone,
+        versionsUp: acc.versionsUp + r.versionsUp,
+      }), { hoursCompleted: 0, hoursRemaining: 0, tasksDone: 0, versionsUp: 0 });
+      const avgPct = rows.length ? Math.round(rows.reduce((s, r) => s + r.pct, 0) / rows.length) : 0;
+
+      const sortIcon = (k) => col === k ? (dir === 'asc' ? ' ▲' : ' ▼') : '';
+
+      container.innerHTML = `
+        <div class="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-2xs">
+          <div class="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+            <h2 class="text-xs font-bold uppercase tracking-wide text-slate-700">Coworker Performance Spreadsheet</h2>
+            <span class="text-[11px] text-slate-500">Click any column header to sort</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse excel-table text-xs">
+              <thead>
+                <tr>
+                  <th onclick="sortStats('name')" class="px-4 py-2.5 cursor-pointer hover:bg-slate-200/70">Coworker${sortIcon('name')}</th>
+                  <th onclick="sortStats('hoursCompleted')" class="px-4 py-2.5 cursor-pointer hover:bg-slate-200/70">Hours Completed${sortIcon('hoursCompleted')}</th>
+                  <th onclick="sortStats('hoursRemaining')" class="px-4 py-2.5 cursor-pointer hover:bg-slate-200/70">Hours Remaining${sortIcon('hoursRemaining')}</th>
+                  <th onclick="sortStats('pct')" class="px-4 py-2.5 cursor-pointer hover:bg-slate-200/70">Goal %${sortIcon('pct')}</th>
+                  <th onclick="sortStats('tasksDone')" class="px-4 py-2.5 cursor-pointer hover:bg-slate-200/70">Tasks Finished${sortIcon('tasksDone')}</th>
+                  <th onclick="sortStats('versionsUp')" class="px-4 py-2.5 cursor-pointer hover:bg-slate-200/70">Versions Uploaded${sortIcon('versionsUp')}</th>
+                  <th onclick="sortStats('lastActive')" class="px-4 py-2.5 cursor-pointer hover:bg-slate-200/70">Last Active${sortIcon('lastActive')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map(r => `
+                  <tr>
+                    <td class="px-4 py-2.5 font-semibold text-slate-800">${esc(r.name)}</td>
+                    <td class="px-4 py-2.5 font-mono text-excel-green font-semibold">${r.hoursCompleted}h</td>
+                    <td class="px-4 py-2.5 font-mono text-slate-600">${r.hoursRemaining}h</td>
+                    <td class="px-4 py-2.5 font-mono">
+                      <div class="flex items-center gap-2">
+                        <div class="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-excel-green" style="width:${r.pct}%"></div></div>
+                        <span>${r.pct}%</span>
+                      </div>
+                    </td>
+                    <td class="px-4 py-2.5 font-mono">${r.tasksDone}</td>
+                    <td class="px-4 py-2.5 font-mono">${r.versionsUp}</td>
+                    <td class="px-4 py-2.5 text-slate-500">${timeAgo(r.lastActive)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+              <tfoot>
+                <tr class="bg-excel-tint/80 font-bold text-excel-dark border-t-2 border-excel-green">
+                  <td class="px-4 py-3">TEAM TOTAL (${rows.length})</td>
+                  <td class="px-4 py-3 font-mono">${totals.hoursCompleted}h</td>
+                  <td class="px-4 py-3 font-mono">${totals.hoursRemaining}h</td>
+                  <td class="px-4 py-3 font-mono">${avgPct}% avg</td>
+                  <td class="px-4 py-3 font-mono">${totals.tasksDone}</td>
+                  <td class="px-4 py-3 font-mono">${totals.versionsUp}</td>
+                  <td class="px-4 py-3">—</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    window.sortStats = function(col) {
+      if (state.statsSort.col === col) state.statsSort.dir = state.statsSort.dir === 'asc' ? 'desc' : 'asc';
+      else state.statsSort = { col, dir: 'desc' };
+      renderActiveTab();
+    };
+
+    /* =========================================================================
+       TAB 8: REFERENCES & STYLE GUIDE (Visual Moodboard)
+       ========================================================================= */
+    function renderReferencesTab(container) {
+      const refs = state.project.references || [];
+      const tags = ['ALL', ...new Set(refs.map(r => r.tag || 'General'))];
+      const filtered = state.refTagFilter === 'ALL' ? refs : refs.filter(r => (r.tag || 'General') === state.refTagFilter);
+
+      container.innerHTML = `
+        <div class="space-y-5">
+          <!-- Add Reference Card -->
+          <form onsubmit="handleAddReference(event)" class="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <input id="ref-title" type="text" required placeholder="Title (e.g. Target Art Style)" class="px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+              <input id="ref-tag" type="text" value="Target Art Style" placeholder="Tag (e.g. UI Feel, Core Loop)" class="px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+              <input id="ref-url" type="url" placeholder="Link or media URL (optional if uploading file)" class="px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <input id="ref-file" type="file" accept="image/*,video/*,audio/*" class="text-xs text-slate-600" />
+              <button type="submit" class="px-4 py-2 bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold rounded-md transition">Add Reference</button>
+            </div>
+          </form>
+
+          <!-- Tag Filter Pills -->
+          <div class="flex flex-wrap gap-1.5">
+            ${tags.map(t => `
+              <button onclick="setRefTagFilter('${esc(t)}')" class="px-3 py-1 rounded-full text-xs font-semibold border transition ${state.refTagFilter === t ? 'bg-excel-green text-white border-excel-green' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${esc(t)}</button>
+            `).join('')}
+          </div>
+
+          <!-- Moodboard Grid -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${filtered.length === 0
+              ? `<div class="col-span-full bg-white border border-slate-200 rounded-lg p-10 text-center text-xs text-slate-400">No references yet. Upload images, videos, audio, or links above.</div>`
+              : filtered.map(r => `
+                <div class="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-2xs flex flex-col">
+                  <div class="h-44 bg-slate-100 flex items-center justify-center overflow-hidden relative">
+                    ${r.type === 'image' ? `<img src="${esc(r.url)}" alt="${esc(r.title)}" onclick="openLightbox('${esc(r.url)}', '${esc(r.title)}')" class="w-full h-full object-cover cursor-zoom-in" onerror="this.src='https://placehold.co/600x360/E6F4EA/107C41?text=Image+Preview'" />`
+                    : r.type === 'video' ? `<video src="${esc(r.url)}" controls class="w-full h-full object-cover"></video>`
+                    : r.type === 'audio' ? `<div class="p-4 w-full"><audio src="${esc(r.url)}" controls class="w-full"></audio></div>`
+                    : `<a href="${esc(r.url)}" target="_blank" rel="noopener" class="px-4 py-2 rounded-md bg-white border border-slate-200 text-xs font-semibold text-excel-green hover:underline">Open Reference Link ↗</a>`}
+                  </div>
+                  <div class="p-3.5 flex-1 flex flex-col justify-between">
+                    <div>
+                      <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="px-2 py-0.5 rounded bg-excel-tint text-excel-green text-[10px] font-bold">${esc(r.tag || 'General')}</span>
+                        <button onclick="deleteReference('${r.id}')" class="text-slate-400 hover:text-red-600 text-xs">✕</button>
+                      </div>
+                      <h3 class="text-xs font-bold text-slate-800">${esc(r.title)}</h3>
+                    </div>
+                    <div class="text-[10px] text-slate-400 mt-2">By ${esc(r.uploader)} · ${timeAgo(r.ts)}</div>
+                  </div>
+                </div>
+              `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    window.handleAddReference = async function(e) {
+      e.preventDefault();
+      const title = document.getElementById('ref-title').value.trim();
+      const tag = document.getElementById('ref-tag').value.trim() || 'General';
+      const urlInput = document.getElementById('ref-url').value.trim();
+      const file = document.getElementById('ref-file').files?.[0];
+      if (!title || (!urlInput && !file)) {
+        showToast('Provide a URL or choose a media file.', 'warn');
+        return;
+      }
+      let type = 'link';
+      let url = urlInput;
+      if (file) {
+        if (file.type.startsWith('image/')) type = 'image';
+        else if (file.type.startsWith('video/')) type = 'video';
+        else if (file.type.startsWith('audio/')) type = 'audio';
+        url = await new Promise(res => {
+          const r = new FileReader();
+          r.onload = () => res(r.result);
+          r.readAsDataURL(file);
+        });
+      } else if (/\.(png|jpe?g|gif|webp|svg)$/i.test(url)) {
+        type = 'image';
+      } else if (/\.(mp4|webm|ogg)$/i.test(url)) {
+        type = 'video';
+      }
+
+      mutateProject(p => {
+        p.references.unshift({ id: uid(), title, tag, type, url, uploader: state.currentUser, ts: Date.now() });
+      }, `added reference "${title}"`);
+    };
+
+    window.openLightbox = function(url, title) {
+      openModal(`
+        <div class="p-3 bg-slate-900 text-white">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold">${esc(title)}</span>
+            <button onclick="closeModal()" class="text-slate-300 hover:text-white px-2">✕</button>
+          </div>
+          <img src="${esc(url)}" alt="${esc(title)}" class="w-full max-h-[75vh] object-contain rounded" />
+        </div>
+      `);
+    };
+
+    window.setRefTagFilter = (t) => { state.refTagFilter = t; renderActiveTab(); };
+    window.deleteReference = (id) => mutateProject(p => { p.references = p.references.filter(x => x.id !== id); });
+
+    /* =========================================================================
+       TAB 9: ACTIVITY FEED & QUICK CHAT
+       ========================================================================= */
+    function renderActivityTab(container) {
+      const activity = state.project.activity || [];
+      const chat = state.project.chat || [];
+      const filters = [
+        { key: 'ALL', label: 'All' },
+        { key: 'version', label: 'Uploads' },
+        { key: 'block', label: 'Hours' },
+        { key: 'milestone', label: 'Goals' },
+        { key: 'task', label: 'Tasks' },
+      ];
+      const filteredAct = state.activityFilter === 'ALL'
+        ? activity
+        : activity.filter(a => (a.text || '').toLowerCase().includes(state.activityFilter));
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Activity Feed -->
+          <div class="bg-white border border-slate-200 rounded-lg shadow-2xs flex flex-col max-h-[580px]">
+            <div class="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-xs font-bold uppercase tracking-wide text-slate-700">Activity Feed</h2>
+              <div class="flex gap-1">
+                ${filters.map(f => `
+                  <button onclick="setActivityFilter('${f.key}')" class="px-2 py-0.5 rounded text-[10px] font-semibold ${state.activityFilter === f.key ? 'bg-excel-green text-white' : 'bg-slate-200/70 text-slate-600 hover:bg-slate-200'}">${f.label}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="p-4 overflow-y-auto space-y-2.5 flex-1">
+              ${filteredAct.length === 0
+                ? `<p class="text-xs text-slate-400 text-center py-8">No matching activity yet.</p>`
+                : filteredAct.map(a => `
+                  <div class="flex items-start gap-2.5 text-xs pb-2.5 border-b border-slate-100 last:border-0">
+                    <span class="w-6 h-6 rounded-full bg-excel-tint text-excel-green font-bold text-[10px] flex items-center justify-center shrink-0">${esc(initials(a.actor))}</span>
+                    <div class="flex-1 min-w-0">
+                      <span class="font-semibold text-slate-800">${esc(a.actor)}</span>
+                      <span class="text-slate-600"> ${esc(a.text)}</span>
+                      <div class="text-[10px] text-slate-400 mt-0.5">${timeAgo(a.ts)}</div>
+                    </div>
+                  </div>
+                `).join('')}
+            </div>
+          </div>
+
+          <!-- Quick Project Chat -->
+          <div class="bg-white border border-slate-200 rounded-lg shadow-2xs flex flex-col max-h-[580px]">
+            <div class="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+              <h2 class="text-xs font-bold uppercase tracking-wide text-slate-700">Team Quick Chat</h2>
+              <span class="text-[11px] text-slate-400">${chat.length} message(s)</span>
+            </div>
+            <div id="chat-messages" class="p-4 overflow-y-auto space-y-3 flex-1 bg-slate-50/40">
+              ${chat.length === 0
+                ? `<p class="text-xs text-slate-400 text-center py-8">No messages yet. Say hello to your team!</p>`
+                : chat.map(m => {
+                  const mine = m.author === state.currentUser;
+                  return `
+                    <div class="flex flex-col ${mine ? 'items-end' : 'items-start'}">
+                      <div class="max-w-[82%] rounded-lg px-3 py-2 text-xs border ${mine ? 'bg-excel-tint border-emerald-200 text-slate-800' : 'bg-white border-slate-200 text-slate-800'}">
+                        <div class="flex items-center justify-between gap-3 mb-0.5 text-[10px]">
+                          <span class="font-bold text-excel-dark">${esc(m.author)}</span>
+                          <span class="text-slate-400">${timeAgo(m.ts)}</span>
+                        </div>
+                        <p class="leading-relaxed">${esc(m.text)}</p>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+            </div>
+            <form onsubmit="handleSendChat(event)" class="p-3 border-t border-slate-200 bg-white flex gap-2">
+              <input id="chat-input" type="text" required placeholder="Write a message..." class="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+              <button type="submit" class="px-4 py-2 bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold rounded-md">Send</button>
+            </form>
+          </div>
+        </div>
+      `;
+      const chatBox = document.getElementById('chat-messages');
+      if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    window.setActivityFilter = (key) => { state.activityFilter = key; renderActiveTab(); };
+    window.handleSendChat = function(e) {
+      e.preventDefault();
+      const input = document.getElementById('chat-input');
+      const text = input?.value.trim();
+      if (!text) return;
+      mutateProject(p => {
+        p.chat.push({ id: uid(), author: state.currentUser, text, ts: Date.now() });
+      });
+    };
+
+    /* =========================================================================
+       TAB 10: ISSUES & PROJECT SETTINGS
+       ========================================================================= */
+    function renderSettingsTab(container) {
+      const p = state.project;
+      const issues = p.issues || [];
+      const simOffline = CloudSyncLayer.getSimulateOffline();
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <!-- Bug & Change Request Tracker -->
+          <div class="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-5 shadow-2xs space-y-4">
+            <h2 class="text-xs font-bold uppercase tracking-wide text-slate-700">Issues &amp; Change Requests (${issues.length})</h2>
+            <form onsubmit="handleAddIssue(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <input id="iss-title" type="text" required placeholder="Issue or change request..." class="sm:col-span-2 px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+              <select id="iss-severity" class="px-3 py-2 text-xs border border-slate-300 rounded-md bg-white">
+                <option value="Low">Low Severity</option>
+                <option value="Medium" selected>Medium Severity</option>
+                <option value="High">High Severity</option>
+              </select>
+              <button type="submit" class="px-4 py-2 bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold rounded-md">Log Issue</button>
+            </form>
+
+            <div class="overflow-x-auto border border-slate-200 rounded-md">
+              <table class="w-full text-left border-collapse excel-table text-xs">
+                <thead>
+                  <tr>
+                    <th class="px-3 py-2">Issue</th>
+                    <th class="px-3 py-2">Severity</th>
+                    <th class="px-3 py-2">Status</th>
+                    <th class="px-3 py-2">Reporter</th>
+                    <th class="px-3 py-2 text-right"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${issues.length === 0
+                    ? `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">No issues logged.</td></tr>`
+                    : issues.map(i => `
+                      <tr>
+                        <td class="px-3 py-2.5 font-medium text-slate-800">${esc(i.title)}</td>
+                        <td class="px-3 py-2.5">
+                          <span class="px-2 py-0.5 rounded text-[10px] font-semibold ${i.severity === 'High' ? 'bg-red-50 text-red-700' : i.severity === 'Low' ? 'bg-slate-100 text-slate-600' : 'bg-amber-50 text-amber-700'}">${esc(i.severity || 'Medium')}</span>
+                        </td>
+                        <td class="px-3 py-2.5">
+                          <select onchange="updateIssueStatus('${i.id}', this.value)" class="px-2 py-1 text-[11px] border border-slate-200 rounded bg-white">
+                            ${['Open', 'In Progress', 'Fixed'].map(st => `<option value="${st}" ${i.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                          </select>
+                        </td>
+                        <td class="px-3 py-2.5 text-slate-500">${esc(i.reporter)}</td>
+                        <td class="px-3 py-2.5 text-right"><button onclick="deleteIssue('${i.id}')" class="text-slate-400 hover:text-red-600">✕</button></td>
+                      </tr>
+                    `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Project Settings & Backup -->
+          <div class="space-y-4">
+            <form onsubmit="handleSaveSettings(event)" class="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs space-y-3">
+              <h3 class="text-xs font-bold uppercase tracking-wide text-slate-700">Project Settings</h3>
+              <div>
+                <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Project Name</label>
+                <input id="set-name" type="text" value="${esc(p.name)}" required class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-excel-green" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">End Date</label>
+                  <input id="set-date" type="date" value="${esc(p.targetEndDate || '')}" class="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-md" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Hour Goal</label>
+                  <input id="set-hours" type="number" min="1" step="0.5" value="${esc(p.hourGoalPerCoworker || 20)}" class="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-md" />
+                </div>
+              </div>
+              <button type="submit" class="w-full py-2 bg-excel-green hover:bg-excel-dark text-white text-xs font-semibold rounded-md">Save Changes</button>
+            </form>
+
+            <div class="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs space-y-3">
+              <h3 class="text-xs font-bold uppercase tracking-wide text-slate-700">Offline &amp; Local Backup</h3>
+              <label class="flex items-center justify-between text-xs text-slate-700 cursor-pointer p-2 rounded bg-slate-50 border border-slate-200">
+                <span>Simulate Offline Mode</span>
+                <input type="checkbox" ${simOffline ? 'checked' : ''} onchange="toggleSimulateOffline(this.checked)" class="accent-excel-green" />
+              </label>
+              <button onclick="exportProjectBackup()" class="w-full py-2 border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 rounded-md transition">Export Full Backup (.json)</button>
+              <label class="block w-full py-2 border border-dashed border-slate-300 hover:border-excel-green text-center text-xs font-semibold text-slate-600 rounded-md cursor-pointer transition">
+                Import Backup (.json)
+                <input type="file" accept=".json" onchange="importProjectBackup(this.files[0])" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    window.handleAddIssue = function(e) {
+      e.preventDefault();
+      const title = document.getElementById('iss-title').value.trim();
+      const severity = document.getElementById('iss-severity').value;
+      if (!title) return;
+      mutateProject(p => {
+        p.issues.unshift({ id: uid(), title, severity, status: 'Open', reporter: state.currentUser, ts: Date.now() });
+      }, `logged ${severity} issue: "${title}"`);
+    };
+
+    window.updateIssueStatus = function(id, status) {
+      mutateProject(p => {
+        const item = p.issues.find(x => x.id === id);
+        if (item) item.status = status;
+      }, `marked issue as ${status}`);
+    };
+
+    window.deleteIssue = (id) => mutateProject(p => { p.issues = p.issues.filter(x => x.id !== id); });
+
+    window.handleSaveSettings = function(e) {
+      e.preventDefault();
+      const name = document.getElementById('set-name').value.trim();
+      const targetEndDate = document.getElementById('set-date').value;
+      const hourGoalPerCoworker = parseFloat(document.getElementById('set-hours').value) || 20;
+      mutateProject(p => {
+        if (name) p.name = name;
+        p.targetEndDate = targetEndDate;
+        p.hourGoalPerCoworker = hourGoalPerCoworker;
+      }, 'updated project settings');
+      updateHeaderUI();
+      showToast('Project settings saved', 'success');
+    };
+
+    window.toggleSimulateOffline = function(checked) {
+      CloudSyncLayer.setSimulateOffline(checked);
+      showToast(checked ? 'Offline mode enabled — edits will queue locally.' : 'Back online — syncing queued updates.', checked ? 'warn' : 'success');
+    };
+
+    window.exportProjectBackup = function() {
+      if (!state.project) return;
+      const blob = new Blob([JSON.stringify(state.project, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${state.project.id.toLowerCase()}_backup_${todayStr()}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Exported full local project backup.', 'success');
+    };
+
+    window.importProjectBackup = async function(file) {
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (!parsed.id || !parsed.name) throw new Error('Invalid backup');
+        CloudSyncLayer.pushProject(parsed);
+        enterProject(parsed, state.currentUser || parsed.coworkers?.[0]?.name || 'Collaborator');
+        showToast(`Imported backup for "${parsed.name}"`, 'success');
+      } catch (err) {
+        showToast('Invalid JSON backup file.', 'error');
+      }
+    };
+
+    /* =========================================================================
+       BOOTSTRAP & INITIALIZATION
+       ========================================================================= */
+    async function initApp() {
+      const endInput = document.getElementById('create-end-date');
+      if (endInput) endInput.value = addDays(todayStr(), 14);
+
+      await CloudSyncLayer.init(updateSyncBadge);
+      window.addEventListener('resize', updateTabIndicator);
+
+      const meta = LocalPersistenceLayer.getMeta();
+      if (meta.userName) {
+        document.getElementById('create-user-name').value = meta.userName;
+        document.getElementById('join-user-name').value = meta.userName;
+      }
+
+      // Check URL ?join=GRID-XXXX parameter
+      const params = new URLSearchParams(window.location.search);
+      const joinParam = params.get('join');
+      if (joinParam) {
+        document.getElementById('join-invite-code').value = joinParam.toUpperCase();
+        switchOnboardingTab('join');
+        return;
+      }
+
+      // Auto-reopen last cached project if present
+      if (meta.activeProjectId && meta.userName) {
+        const cached = await CloudSyncLayer.fetchProjectOnce(meta.activeProjectId);
+        if (cached) {
+          enterProject(cached, meta.userName);
+          return;
+        }
+      }
+      renderSavedProjectsList();
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
